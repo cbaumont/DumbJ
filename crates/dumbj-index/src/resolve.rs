@@ -136,6 +136,9 @@ impl<'a> Resolver<'a> {
         if parent.is_some_and(|parent| enclosing.contains(&parent)) {
             return Tier::Scope;
         }
+        if candidate.file == file {
+            return Tier::SameFile;
+        }
         let subject = if as_member {
             self.top_level(candidate)
         } else {
@@ -149,9 +152,6 @@ impl<'a> Resolver<'a> {
         let explicit = imports.iter().any(|import| {
             !import.wildcard && (import.path == subject_fqn || import.path == candidate_fqn)
         });
-        if candidate.file == file {
-            return Tier::SameFile;
-        }
         if explicit {
             return Tier::ExplicitImport;
         }
