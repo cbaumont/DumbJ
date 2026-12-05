@@ -379,14 +379,6 @@ mod tests {
         assert_eq!(buffer.chunk_at(ByteOffset(5)).as_bytes()[0], b'o');
     }
 
-    fn boundary(text: &str, index: usize) -> usize {
-        let mut index = index.min(text.len());
-        while !text.is_char_boundary(index) {
-            index -= 1;
-        }
-        index
-    }
-
     proptest! {
         #[test]
         fn replace_matches_string_model(
@@ -396,7 +388,7 @@ mod tests {
             let mut model = initial.clone();
             let mut buffer = Buffer::new(&initial);
             for (a, b, text) in edits {
-                let (a, b) = (boundary(&model, a), boundary(&model, b));
+                let (a, b) = (model.floor_char_boundary(a), model.floor_char_boundary(b));
                 let (start, end) = (a.min(b), a.max(b));
                 let edit = buffer.replace(range(start, end), &text).unwrap();
                 model.replace_range(start..end, &text);

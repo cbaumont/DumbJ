@@ -547,14 +547,6 @@ mod tests {
         assert!(history.is_modified());
     }
 
-    fn boundary(text: &str, index: usize) -> usize {
-        let mut index = index.min(text.len());
-        while !text.is_char_boundary(index) {
-            index -= 1;
-        }
-        index
-    }
-
     fn kind_of(index: u8) -> EditKind {
         match index % 4 {
             0 => EditKind::Insert,
@@ -580,7 +572,7 @@ mod tests {
                 if seal {
                     history.seal();
                 }
-                let (a, b) = (boundary(&model, a), boundary(&model, b));
+                let (a, b) = (model.floor_char_boundary(a), model.floor_char_boundary(b));
                 let (start, end) = (a.min(b), a.max(b));
                 put(&mut history, &mut buffer, (start, end), &text, kind_of(kind));
                 model.replace_range(start..end, &text);
@@ -608,7 +600,7 @@ mod tests {
             for (op, a, b, text) in ops {
                 match op {
                     0 => {
-                        let (a, b) = (boundary(&model, a), boundary(&model, b));
+                        let (a, b) = (model.floor_char_boundary(a), model.floor_char_boundary(b));
                         let (start, end) = (a.min(b), a.max(b));
                         put(&mut history, &mut buffer, (start, end), &text, EditKind::Other);
                         if start != end || !text.is_empty() {

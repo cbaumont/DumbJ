@@ -233,12 +233,7 @@ impl EditorModel {
     }
 
     pub(crate) fn reload(&mut self, text: &str) -> Vec<Edit> {
-        let caret = self.caret.min(ByteOffset(text.len()));
-        let mut caret = caret.get();
-        while !text.is_char_boundary(caret) {
-            caret -= 1;
-        }
-        let caret = ByteOffset(caret);
+        let caret = ByteOffset(text.floor_char_boundary(self.caret.get()));
         let edits = self.replace(
             ByteOffset::ZERO..self.buffer.len(),
             text,
@@ -1009,11 +1004,9 @@ impl DisplayLine {
     }
 
     pub(crate) fn with_inlays(line: &str, max_bytes: usize, inlays: &[(usize, &str)]) -> Self {
-        let mut end = line.len().min(max_bytes);
-        while !line.is_char_boundary(end) {
-            end -= 1;
-        }
-        let line = line.get(..end).unwrap_or("");
+        let line = line
+            .get(..line.floor_char_boundary(max_bytes))
+            .unwrap_or("");
         if !line.contains('\t') && inlays.is_empty() {
             return Self {
                 text: line.to_owned(),
