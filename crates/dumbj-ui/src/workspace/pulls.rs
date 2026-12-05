@@ -103,7 +103,6 @@ pub(super) struct PullList {
     selected: usize,
     scroll: UniformListScrollHandle,
     task: Option<Task<()>>,
-    asked: bool,
     pub(super) browsing: bool,
 }
 
@@ -116,7 +115,6 @@ impl PullList {
             selected: 0,
             scroll: UniformListScrollHandle::new(),
             task: None,
-            asked: false,
             browsing: false,
         }
     }
@@ -146,7 +144,7 @@ impl Workspace {
         if self.left_content() == LeftContent::PullList {
             let handle = self.pull_input.read(cx).focus_handle().clone();
             window.focus(&handle, cx);
-            if !self.pull_list.asked {
+            if self.pull_list.task.is_none() {
                 self.load_pulls(false, cx);
             }
         } else {
@@ -174,7 +172,6 @@ impl Workspace {
         let list = &mut self.pull_list;
         let (filter, known) = (list.filter, self.session.github.clone());
         list.listing = Listing::Loading;
-        list.asked = true;
         list.task = Some(cx.spawn(async move |this, cx| {
             if debounce {
                 cx.background_executor().timer(DEBOUNCE).await;

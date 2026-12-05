@@ -700,9 +700,6 @@ impl Workspace {
         }
     }
 
-    /// Whether `action` can run right now. The dispatcher skips disabled actions, so a
-    /// shortcut shared by several actions reaches the one that applies, and an unusable
-    /// shortcut falls through to text input.
     /// Whether one of the git popups (review range, note, branches) is open.
     fn vcs_popup_open(&self) -> bool {
         self.review_prompt.is_some()
@@ -711,6 +708,9 @@ impl Workspace {
             || self.compose_open()
     }
 
+    /// Whether `action` can run right now. The dispatcher skips disabled actions, so a
+    /// shortcut shared by several actions reaches the one that applies, and an unusable
+    /// shortcut falls through to text input.
     fn is_enabled(&self, action: Action, window: &Window, cx: &App) -> bool {
         let has_editor = self.active.is_some();
         // The search actions stay available while the search popup is open, so that

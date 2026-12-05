@@ -900,13 +900,12 @@ impl Folds {
     }
 
     pub(crate) fn collapse_all(&mut self, kind: Option<FoldKind>) {
-        let starts: Vec<usize> = self
-            .regions
-            .iter()
-            .filter(|region| kind.is_none_or(|kind| region.kind == kind))
-            .map(|region| region.start)
-            .collect();
-        self.collapsed.extend(starts);
+        self.collapsed.extend(
+            self.regions
+                .iter()
+                .filter(|region| kind.is_none_or(|kind| region.kind == kind))
+                .map(|region| region.start),
+        );
         self.recompute();
     }
 
