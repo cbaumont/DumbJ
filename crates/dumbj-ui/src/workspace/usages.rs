@@ -11,8 +11,8 @@ use gpui::{
 };
 
 use super::Workspace;
-use super::file_name;
 use super::navigation::{Chooser, ChooserItem, Location};
+use super::{file_name, plural};
 use crate::theme;
 
 const ROW_HEIGHT: f32 = 22.;
@@ -128,13 +128,6 @@ fn dumb_summary(name: &str, usages: &[Usage]) -> String {
 }
 
 pub(super) fn summary(name: &str, usages: usize, files: usize) -> String {
-    let plural = |count: usize, word: &str| {
-        if count == 1 {
-            format!("1 {word}")
-        } else {
-            format!("{count} {word}s")
-        }
-    };
     format!(
         "Usages of {name}: {} in {}",
         plural(usages, "usage"),

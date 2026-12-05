@@ -22,6 +22,14 @@ fn file_name(path: &Path) -> String {
         .map_or_else(String::new, |name| name.to_string_lossy().into_owned())
 }
 
+fn plural(count: usize, word: &str) -> String {
+    match count {
+        1 => format!("1 {word}"),
+        _ if word.ends_with('h') => format!("{count} {word}es"),
+        _ => format!("{count} {word}s"),
+    }
+}
+
 fn file_title(path: &Path) -> String {
     path.file_name().map_or_else(
         || path.display().to_string(),

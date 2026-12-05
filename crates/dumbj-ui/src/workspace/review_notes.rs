@@ -145,8 +145,10 @@ impl Workspace {
         };
         let count = review.notes().len();
         cx.write_to_clipboard(ClipboardItem::new_string(review.to_markdown()));
-        let noun = if count == 1 { "note" } else { "notes" };
-        self.status_message = Some(format!("Copied {count} {noun} as Markdown"));
+        self.status_message = Some(format!(
+            "Copied {} as Markdown",
+            super::plural(count, "note")
+        ));
         cx.notify();
     }
 

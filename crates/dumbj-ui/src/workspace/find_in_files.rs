@@ -12,10 +12,10 @@ use gpui::{
 };
 
 use super::Workspace;
-use super::file_name;
 use super::navigation::Location;
 use super::popup::{popup_box, popup_layer};
 use super::usages::{FindRow, FindWindow};
+use super::{file_name, plural};
 use crate::text_input::TextInput;
 use crate::theme;
 
@@ -57,14 +57,6 @@ pub(super) struct FindInFiles {
 impl Drop for FindInFiles {
     fn drop(&mut self) {
         self.cancel.store(true, Ordering::Relaxed);
-    }
-}
-
-fn plural(count: usize, word: &str) -> String {
-    match count {
-        1 => format!("1 {word}"),
-        _ if word.ends_with('h') => format!("{count} {word}es"),
-        _ => format!("{count} {word}s"),
     }
 }
 
