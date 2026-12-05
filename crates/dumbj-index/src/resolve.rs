@@ -344,17 +344,11 @@ impl<'a> Resolver<'a> {
         nearest
     }
 
-    /// `None` when the type is not in the index.
-    fn types_named(
-        &self,
-        declared_in: SymbolId,
-        type_name: Option<&String>,
-    ) -> Option<Vec<SymbolId>> {
+    fn types_named(&self, declared_in: SymbolId, type_name: &str) -> Vec<SymbolId> {
         let enclosing: Vec<SymbolId> =
             std::iter::successors(self.index.parent(declared_in), |id| self.index.parent(*id))
                 .collect();
-        let types = self.resolve_type(declared_in.file, &enclosing, type_name?);
-        (!types.is_empty()).then_some(types)
+        self.resolve_type(declared_in.file, &enclosing, type_name)
     }
 }
 
@@ -756,7 +750,7 @@ impl Lookup<'_> {
     }
 
     fn receiver_of_type(
-        type_name: Option<&String>,
+        type_name: Option<&str>,
         resolve: impl Fn(&str) -> Vec<SymbolId>,
     ) -> Receiver {
         match type_name {
@@ -764,7 +758,7 @@ impl Lookup<'_> {
             Some(type_name) => {
                 let types = resolve(type_name);
                 if types.is_empty() {
-                    Receiver::External(type_name.clone())
+                    Receiver::External(type_name.to_owned())
                 } else {
                     Receiver::Types(types)
                 }
@@ -776,15 +770,11 @@ impl Lookup<'_> {
         let type_name = self
             .resolver
             .symbol(symbol)
-            .and_then(|symbol| symbol.type_name.as_ref());
-        Self::receiver_of_type(type_name, |name| {
-            self.resolver
-                .types_named(symbol, Some(&name.to_owned()))
-                .unwrap_or_default()
-        })
+            .and_then(|symbol| symbol.type_name.as_deref());
+        Self::receiver_of_type(type_name, |name| self.resolver.types_named(symbol, name))
     }
 
-    fn receiver_of_written_type(&self, type_name: &String) -> Receiver {
+    fn receiver_of_written_type(&self, type_name: &str) -> Receiver {
         Self::receiver_of_type(Some(type_name), |name| {
             self.resolver
                 .resolve_type(self.site.file, &self.enclosing, name)
@@ -950,12 +940,8 @@ impl Lookup<'_> {
         let argument = self
             .resolver
             .symbol(symbol)
-            .and_then(|symbol| symbol.type_argument.as_ref());
-        Self::receiver_of_type(argument, |name| {
-            self.resolver
-                .types_named(symbol, Some(&name.to_owned()))
-                .unwrap_or_default()
-        })
+            .and_then(|symbol| symbol.type_argument.as_deref());
+        Self::receiver_of_type(argument, |name| self.resolver.types_named(symbol, name))
     }
 
     fn element_of_member(&self, owner: &Receiver, name: &str) -> Receiver {
@@ -1151,10 +1137,7 @@ impl Lookup<'_> {
             return Fit::Maybe;
         };
         let simple = simple_name(written);
-        let declared = self
-            .resolver
-            .types_named(callee, Some(written))
-            .unwrap_or_default();
+        let declared = self.resolver.types_named(callee, written);
         let kind = |id: &SymbolId| self.resolver.symbol(*id).map(|symbol| symbol.kind);
         let is_alias =
             |ids: &[SymbolId]| ids.iter().any(|id| kind(id) == Some(SymbolKind::TypeAlias));
