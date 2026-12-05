@@ -129,6 +129,12 @@ impl Workspace {
     }
 }
 
+#[derive(Default)]
+struct Head {
+    branch: Option<String>,
+    commit: Option<String>,
+}
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum ToolWindowState {
     Visible,
@@ -213,7 +219,7 @@ pub(crate) struct Workspace {
     smart: smart::Smart,
     index_refresh: Option<Task<()>>,
     repository: Option<dumbj_vcs::Repository>,
-    branch: Option<String>,
+    head: Head,
     history: NavigationHistory,
     chooser: Option<Chooser>,
     search_input: Entity<TextInput>,
@@ -381,7 +387,7 @@ impl Workspace {
             smart: smart::Smart::default(),
             index_refresh: None,
             repository: None,
-            branch: None,
+            head: Head::default(),
             history: NavigationHistory::default(),
             chooser: None,
             search_input,
@@ -1588,7 +1594,7 @@ impl Workspace {
         right.extend(self.note_at_caret(cx));
         right.extend(self.index_status());
         right.extend(self.head_index_status());
-        right.extend(self.branch.clone());
+        right.extend(self.head.branch.clone());
         if let Some(editor) = self.active_editor() {
             let editor = editor.read(cx);
             let (line, column) = editor.caret_line_column();

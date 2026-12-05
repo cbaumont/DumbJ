@@ -6,8 +6,8 @@ use std::sync::atomic::AtomicBool;
 use dumbj_vcs::{FileStatus, Repository};
 use gpui::{AppContext, Context, Entity};
 
-use super::Workspace;
 use super::state::is_project_file;
+use super::{Head, Workspace};
 use crate::editor::EditorView;
 
 impl Workspace {
@@ -22,7 +22,10 @@ impl Workspace {
                         .inspect_err(|error| tracing::warn!(%error, "cannot open the repository"))
                         .ok()
                         .flatten()?;
-                    let branch = repository.branch().ok().flatten();
+                    let head = Head {
+                        branch: repository.branch().ok().flatten(),
+                        commit: repository.head_id().ok().flatten(),
+                    };
                     let statuses: HashMap<PathBuf, FileStatus> = repository
                         .statuses(&AtomicBool::new(false))
                         .inspect_err(|error| tracing::warn!(%error, "cannot read the git status"))
@@ -32,16 +35,17 @@ impl Workspace {
                         .into_iter()
                         .map(|(path, status)| (repository.workdir().join(path), status))
                         .collect();
-                    Some((repository, branch, statuses))
+                    Some((repository, head, statuses))
                 })
                 .await;
             let _ = this.update(cx, |this, cx| {
-                let (repository, branch, statuses) = match found {
-                    Some((repository, branch, statuses)) => (Some(repository), branch, statuses),
-                    None => (None, None, HashMap::new()),
+                let (repository, head, statuses) = match found {
+                    Some((repository, head, statuses)) => (Some(repository), head, statuses),
+                    None => (None, Head::default(), HashMap::new()),
                 };
+                let head_moved = this.head.commit != head.commit || this.repository.is_none();
                 this.repository = repository;
-                this.branch = branch;
+                this.head = head;
                 if let Some(project) = &this.project {
                     project.tree.update(cx, |tree, cx| {
                         tree.set_statuses(statuses, cx);
@@ -49,7 +53,9 @@ impl Workspace {
                     });
                 }
                 for (editor, path) in this.working_editors() {
-                    this.refresh_base_text(&editor, &path, cx);
+                    if head_moved {
+                        this.refresh_base_text(&editor, &path, cx);
+                    }
                     if editor.read(cx).is_annotated() {
                         this.load_annotations(&editor, path, cx);
                     }
