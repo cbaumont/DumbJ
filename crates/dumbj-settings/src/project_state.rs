@@ -74,12 +74,9 @@ impl ProjectState {
         }
     }
 
-    /// Writes the state to `dir` through a temporary file, so a crash cannot leave half of it.
     pub fn save(&self, dir: &Path) -> Result<(), StateError> {
         std::fs::create_dir_all(dir)?;
-        let temporary = dir.join(format!("{STATE_FILE}.tmp"));
-        std::fs::write(&temporary, toml::to_string(self)?)?;
-        std::fs::rename(&temporary, dir.join(STATE_FILE))?;
+        dumbj_text::disk::write_atomic(&dir.join(STATE_FILE), toml::to_string(self)?.as_bytes())?;
         Ok(())
     }
 

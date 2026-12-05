@@ -76,9 +76,7 @@ fn save(record: &Path, files: &BTreeMap<PathBuf, Stamp>) -> std::io::Result<()> 
     if let Some(dir) = record.parent() {
         fs::create_dir_all(dir)?;
     }
-    let temporary = record.with_extension("tmp");
-    fs::write(&temporary, text)?;
-    fs::rename(temporary, record)
+    dumbj_text::disk::write_atomic(record, text.as_bytes()).map(drop)
 }
 
 /// Without a record the server is assumed to have just read everything, and nothing is sent.
