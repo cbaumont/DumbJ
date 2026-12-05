@@ -22,6 +22,24 @@ fn file_name(path: &Path) -> String {
         .map_or_else(String::new, |name| name.to_string_lossy().into_owned())
 }
 
+fn file_title(path: &Path) -> String {
+    path.file_name().map_or_else(
+        || path.display().to_string(),
+        |name| name.to_string_lossy().into_owned(),
+    )
+}
+
+fn package_and_file(package: Option<String>, path: Option<&Path>) -> String {
+    let name = path
+        .and_then(Path::file_name)
+        .map(|name| name.to_string_lossy().into_owned());
+    [package, name]
+        .into_iter()
+        .flatten()
+        .collect::<Vec<_>>()
+        .join(" · ")
+}
+
 mod bookmarks;
 mod branches;
 mod compose;
@@ -467,10 +485,7 @@ impl Workspace {
     }
 
     fn set_project(&mut self, root: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
-        let name = root.file_name().map_or_else(
-            || root.display().to_string(),
-            |name| name.to_string_lossy().into_owned(),
-        );
+        let name = file_title(&root);
         let tree = cx.new(|cx| FileTree::new(root.clone(), cx));
         self.subscriptions.push(cx.subscribe_in(
             &tree,
@@ -500,10 +515,7 @@ impl Workspace {
             .iter()
             .position(|tab| tab.path == path && tab.diff.is_none())
             .unwrap_or_else(|| {
-                let mut title = path.file_name().map_or_else(
-                    || path.display().to_string(),
-                    |name| name.to_string_lossy().into_owned(),
-                );
+                let mut title = file_title(&path);
                 if let Some((_, commit, _)) = dumbj_vcs::split_revision_path(&path) {
                     let short: String = commit.chars().take(7).collect();
                     title = format!("{title} @{short}");

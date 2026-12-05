@@ -96,17 +96,10 @@ fn symbol_location(index: &Index, id: SymbolId) -> Option<Location> {
 
 fn symbol_detail(index: &Index, id: SymbolId) -> String {
     let file = index.file(id.file);
-    let package = file.and_then(|file| file.facts.package.clone());
-    let name = file.and_then(|file| {
-        file.path
-            .file_name()
-            .map(|n| n.to_string_lossy().into_owned())
-    });
-    [package, name]
-        .into_iter()
-        .flatten()
-        .collect::<Vec<_>>()
-        .join(" · ")
+    super::package_and_file(
+        file.and_then(|file| file.facts.package.clone()),
+        file.map(|file| file.path.as_path()),
+    )
 }
 
 fn symbol_row(index: &Index, id: SymbolId, depth: usize, expansion: Expansion) -> Row {
@@ -188,12 +181,7 @@ fn caller_rows(index: &Index, found: &[Caller], depth: usize) -> Vec<Row> {
                 .all(|usage| usage.certainty == Certainty::Maybe);
             let file_name = index
                 .file(caller.file)
-                .and_then(|file| {
-                    file.path
-                        .file_name()
-                        .map(|n| n.to_string_lossy().into_owned())
-                })
-                .unwrap_or_default();
+                .map_or_default(|file| super::file_name(&file.path));
             let line = first.map_or(0, |usage| usage.line + 1);
             let count = caller.calls.len();
             let calls = if count == 1 {

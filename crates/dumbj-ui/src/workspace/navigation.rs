@@ -290,19 +290,13 @@ impl Workspace {
         let file = index
             .file_by_path(&target.path)
             .and_then(|id| index.file(id));
-        let file_name = target
-            .path
-            .file_name()
-            .map(|name| name.to_string_lossy().into_owned());
         let label = target
             .symbol
             .map_or_else(String::new, |id| index.qualified_name(id));
-        let package = file.and_then(|file| file.facts.package.clone());
-        let detail = [package, file_name]
-            .into_iter()
-            .flatten()
-            .collect::<Vec<_>>()
-            .join(" · ");
+        let detail = super::package_and_file(
+            file.and_then(|file| file.facts.package.clone()),
+            Some(&target.path),
+        );
         let location = Location {
             path: target.path.clone(),
             offset: target.range.start,

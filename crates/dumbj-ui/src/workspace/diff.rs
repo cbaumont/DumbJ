@@ -11,7 +11,7 @@ use gpui::{
     Task, Window, div, prelude::*, px,
 };
 
-use super::{Tab, Workspace};
+use super::{Tab, Workspace, file_title};
 use crate::editor::{
     BlockClicked, ContextMenuRequested, DiffMarks, EditorView, LineActionClicked, MousePressed,
 };
@@ -242,13 +242,6 @@ fn revision_label(revision: &str) -> String {
     }
 }
 
-fn file_name(path: &Path) -> String {
-    path.file_name().map_or_else(
-        || path.display().to_string(),
-        |name| name.to_string_lossy().into_owned(),
-    )
-}
-
 impl Workspace {
     fn diff_index(&self, left: EntityId) -> Option<usize> {
         self.tabs.iter().position(|tab| {
@@ -334,11 +327,11 @@ impl Workspace {
         let title = match &head {
             Some(head) => format!(
                 "{} ({} → {})",
-                file_name(&path),
+                file_title(&path),
                 revision_label(&base),
                 revision_label(head)
             ),
-            None => format!("{} ({})", file_name(&path), revision_label(&base)),
+            None => format!("{} ({})", file_title(&path), revision_label(&base)),
         };
         self.tabs.push(Tab {
             title,
