@@ -141,7 +141,7 @@ fn collect_type(
     kind: SymbolKind,
     parent: Option<usize>,
 ) {
-    let name = child_of_kind(node, "type_identifier");
+    let name = declaration_name(node);
     let index = match (name, kind) {
         (Some(name), _) => collector.push(kind, node, name, parent),
         // An unnamed companion is called `Companion`; navigation lands on the keyword.
@@ -265,7 +265,7 @@ pub(crate) fn collect(collector: &mut Collector<'_>, node: Node<'_>, parent: Opt
 }
 
 fn collect_function(collector: &mut Collector<'_>, node: Node<'_>, parent: Option<usize>) {
-    if let Some(name) = child_of_kind(node, "simple_identifier") {
+    if let Some(name) = declaration_name(node) {
         let kind = if parent.is_some() {
             SymbolKind::Method
         } else {
@@ -302,7 +302,7 @@ fn collect_property(collector: &mut Collector<'_>, node: Node<'_>, parent: Optio
             _ => Vec::new(),
         });
     for declaration in declarations.collect::<Vec<_>>() {
-        if let Some(name) = child_of_kind(declaration, "simple_identifier") {
+        if let Some(name) = declaration_name(declaration) {
             let index = collector.push(SymbolKind::Property, node, name, parent);
             let type_name =
                 declared_type(&collector.source, declaration).or_else(|| constructed.clone());
@@ -345,14 +345,14 @@ fn collect_declaration(collector: &mut Collector<'_>, node: Node<'_>, parent: Op
             }
         }
         "type_alias" => {
-            if let Some(name) = child_of_kind(node, "type_identifier") {
+            if let Some(name) = declaration_name(node) {
                 collector.push(SymbolKind::TypeAlias, node, name, parent);
             }
         }
         "function_declaration" => collect_function(collector, node, parent),
         "property_declaration" => collect_property(collector, node, parent),
         "enum_entry" => {
-            if let Some(name) = child_of_kind(node, "simple_identifier") {
+            if let Some(name) = declaration_name(node) {
                 collector.push(SymbolKind::EnumConstant, node, name, parent);
             }
         }
@@ -666,6 +666,21 @@ pub(crate) fn binders<'t>(
     }
 }
 
+fn declaration_name(declaration: Node<'_>) -> Option<Node<'_>> {
+    match declaration.kind() {
+        "class_declaration" | "object_declaration" | "companion_object" | "type_alias"
+        | "type_parameter" | "import_alias" => child_of_kind(declaration, "type_identifier"),
+        "function_declaration"
+        | "variable_declaration"
+        | "parameter"
+        | "class_parameter"
+        | "enum_entry"
+        | "catch_block"
+        | "parameter_with_optional_type" => child_of_kind(declaration, "simple_identifier"),
+        _ => None,
+    }
+}
+
 pub(crate) fn classify(
     source: &Source<'_>,
     node: Node<'_>,
@@ -676,13 +691,6 @@ pub(crate) fn classify(
     let is_first = parent
         .named_child(0)
         .is_some_and(|first| first.id() == node.id());
-    let is_name = || {
-        let mut cursor = parent.walk();
-        parent
-            .named_children(&mut cursor)
-            .find(|child| !matches!(child.kind(), "modifiers" | "type_parameter_modifiers"))
-            .is_some_and(|name| name.id() == node.id())
-    };
     let preceding = || {
         let before = source.text_before(parent, node);
         let before: String = before.split_whitespace().collect();
@@ -721,21 +729,7 @@ pub(crate) fn classify(
                 .map(|owner| qualifier_from_text(&source.text(owner)));
             (ReferenceRole::Call, qualifier, false)
         }
-        "function_declaration"
-        | "variable_declaration"
-        | "parameter"
-        | "class_parameter"
-        | "enum_entry"
-        | "catch_block"
-        | "parameter_with_optional_type"
-            if node.kind() == "simple_identifier" =>
-        {
-            (ReferenceRole::Declaration, None, false)
-        }
-        "class_declaration" | "object_declaration" | "companion_object" | "type_alias"
-        | "type_parameter" | "import_alias"
-            if is_name() =>
-        {
+        _ if declaration_name(parent).is_some_and(|name| name.id() == node.id()) => {
             (ReferenceRole::Declaration, None, false)
         }
         _ if node.kind() == "type_identifier" => (ReferenceRole::Type, None, false),
