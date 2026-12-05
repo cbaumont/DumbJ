@@ -55,13 +55,22 @@ fn next_problem(problems: &[Problem], caret: ByteOffset, forward: bool) -> Optio
 impl EditorView {
     pub(crate) fn set_diagnostics(
         &mut self,
-        diagnostics: &[lsp_types::Diagnostic],
+        diagnostics: Arc<Vec<lsp_types::Diagnostic>>,
         cx: &mut Context<Self>,
     ) {
         if !self.is_ready() {
             return;
         }
-        let problems = problems(self.model.buffer(), diagnostics);
+        let version = self.model.buffer().version();
+        if self
+            .problems_from
+            .as_ref()
+            .is_some_and(|(seen, at)| Arc::ptr_eq(seen, &diagnostics) && *at == version)
+        {
+            return;
+        }
+        let problems = problems(self.model.buffer(), &diagnostics);
+        self.problems_from = Some((diagnostics, version));
         if *self.problems != problems {
             self.problems = Arc::new(problems);
             cx.notify();

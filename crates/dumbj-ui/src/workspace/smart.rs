@@ -102,7 +102,7 @@ impl Workspace {
         }
         for tab in &self.tabs {
             tab.editor
-                .update(cx, |editor, cx| editor.set_diagnostics(&[], cx));
+                .update(cx, |editor, cx| editor.set_diagnostics(Arc::default(), cx));
         }
         self.smart = Smart {
             generation: self.smart.generation,
@@ -296,7 +296,7 @@ impl Workspace {
             let diagnostics =
                 session.map_or_else(Default::default, |session| session.diagnostics(&tab.path));
             tab.editor
-                .update(cx, |editor, cx| editor.set_diagnostics(&diagnostics, cx));
+                .update(cx, |editor, cx| editor.set_diagnostics(diagnostics, cx));
             let ready = session.filter(|session| session.state() == SessionState::Ready);
             let Some(session) = ready else {
                 self.smart.tokens.remove(&tab.path);
