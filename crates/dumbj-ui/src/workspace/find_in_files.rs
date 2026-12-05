@@ -14,7 +14,7 @@ use gpui::{
 use super::Workspace;
 use super::navigation::Location;
 use super::popup::{popup_box, popup_layer};
-use super::usages::{FindRow, FindWindow};
+use super::usages::{FindRow, FindWindow, file_count, grouped_rows};
 use super::{file_name, plural};
 use crate::cancel::CancelFlag;
 use crate::text_input::TextInput;
@@ -56,19 +56,16 @@ pub(super) struct FindInFiles {
 }
 
 fn find_rows(root: &std::path::Path, outcome: &Outcome) -> Vec<FindRow> {
-    let mut rows = Vec::new();
-    for group in outcome.matches.chunk_by(|a, b| a.path == b.path) {
-        let Some(first) = group.first() else { continue };
-        rows.push(FindRow::File {
-            relative: first
-                .path
-                .strip_prefix(root)
-                .unwrap_or(&first.path)
+    grouped_rows(
+        &outcome.matches,
+        |found| &found.path,
+        |path| {
+            path.strip_prefix(root)
+                .unwrap_or(path)
                 .display()
-                .to_string(),
-            count: group.len(),
-        });
-        rows.extend(group.iter().map(|found| FindRow::Usage {
+                .to_string()
+        },
+        |found| FindRow::Usage {
             location: Location {
                 path: found.path.clone(),
                 offset: ByteOffset(found.offset),
@@ -77,13 +74,12 @@ fn find_rows(root: &std::path::Path, outcome: &Outcome) -> Vec<FindRow> {
             text: found.text.clone(),
             maybe: false,
             ranges: found.ranges.clone(),
-        }));
-    }
-    rows
+        },
+    )
 }
 
 fn summary(outcome: &Outcome) -> String {
-    let files = outcome.matches.chunk_by(|a, b| a.path == b.path).count();
+    let files = file_count(&outcome.matches, |found| &found.path);
     let found = format!(
         "{} in {}",
         plural(outcome.matches.len(), "match"),

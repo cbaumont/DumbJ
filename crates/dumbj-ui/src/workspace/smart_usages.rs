@@ -9,7 +9,7 @@ use gpui::{AppContext, Context, Task};
 use super::Workspace;
 use super::file_name;
 use super::navigation::{Chooser, ChooserItem, Location};
-use super::usages::{FindRow, FindWindow, summary};
+use super::usages::{FindRow, FindWindow, file_count, grouped_rows, summary};
 
 const GIVE_UP_AFTER: Duration = Duration::from_secs(30);
 
@@ -49,27 +49,23 @@ fn usage_in(path: PathBuf, buffer: &Buffer, place: &Place) -> ExactUsage {
 }
 
 fn rows(root: Option<&Path>, usages: &[ExactUsage]) -> Vec<FindRow> {
-    let mut rows = Vec::with_capacity(usages.len());
-    for group in usages.chunk_by(|a, b| a.location.path == b.location.path) {
-        let path = &group[0].location.path;
-        let relative = root
-            .and_then(|root| path.strip_prefix(root).ok())
-            .unwrap_or(path)
-            .display()
-            .to_string();
-        rows.push(FindRow::File {
-            relative,
-            count: group.len(),
-        });
-        rows.extend(group.iter().map(|usage| FindRow::Usage {
+    grouped_rows(
+        usages,
+        |usage| &usage.location.path,
+        |path| {
+            root.and_then(|root| path.strip_prefix(root).ok())
+                .unwrap_or(path)
+                .display()
+                .to_string()
+        },
+        |usage| FindRow::Usage {
             location: usage.location.clone(),
             line: usage.line,
             text: usage.text.clone(),
             maybe: false,
             ranges: Vec::new(),
-        }));
-    }
-    rows
+        },
+    )
 }
 
 impl Workspace {
@@ -98,9 +94,7 @@ impl Workspace {
         in_popup: bool,
         cx: &mut Context<Self>,
     ) {
-        let files = usages
-            .chunk_by(|a, b| a.location.path == b.location.path)
-            .count();
+        let files = file_count(&usages, |usage| &usage.location.path);
         let title = summary(name, usages.len(), files);
         self.status_message = None;
         if in_popup {

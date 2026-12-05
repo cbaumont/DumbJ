@@ -1,4 +1,5 @@
 use std::ops::Range;
+use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -94,35 +95,50 @@ fn location(usage: &Usage) -> Location {
     }
 }
 
-fn find_rows(index: &Index, usages: &[Usage]) -> Vec<FindRow> {
-    let mut rows = Vec::new();
-    for group in usages.chunk_by(|a, b| a.path == b.path) {
+pub(super) fn grouped_rows<T>(
+    items: &[T],
+    path: impl Fn(&T) -> &Path,
+    relative: impl Fn(&Path) -> String,
+    row: impl Fn(&T) -> FindRow,
+) -> Vec<FindRow> {
+    let mut rows = Vec::with_capacity(items.len());
+    for group in items.chunk_by(|a, b| path(a) == path(b)) {
         let Some(first) = group.first() else { continue };
-        let relative = index
-            .file_by_path(&first.path)
-            .and_then(|id| index.file(id))
-            .map_or_else(
-                || first.path.display().to_string(),
-                |file| file.relative.clone(),
-            );
         rows.push(FindRow::File {
-            relative,
+            relative: relative(path(first)),
             count: group.len(),
         });
-        rows.extend(group.iter().map(|usage| FindRow::Usage {
+        rows.extend(group.iter().map(&row));
+    }
+    rows
+}
+
+pub(super) fn file_count<T>(items: &[T], path: impl Fn(&T) -> &Path) -> usize {
+    items.chunk_by(|a, b| path(a) == path(b)).count()
+}
+
+fn find_rows(index: &Index, usages: &[Usage]) -> Vec<FindRow> {
+    grouped_rows(
+        usages,
+        |usage| &usage.path,
+        |path| {
+            index
+                .file_by_path(path)
+                .and_then(|id| index.file(id))
+                .map_or_else(|| path.display().to_string(), |file| file.relative.clone())
+        },
+        |usage| FindRow::Usage {
             location: location(usage),
             line: usage.line + 1,
             text: usage.line_text.clone(),
             maybe: usage.certainty == Certainty::Maybe,
             ranges: Vec::new(),
-        }));
-    }
-    rows
+        },
+    )
 }
 
 fn dumb_summary(name: &str, usages: &[Usage]) -> String {
-    let files = usages.chunk_by(|a, b| a.path == b.path).count();
-    summary(name, usages.len(), files)
+    summary(name, usages.len(), file_count(usages, |usage| &usage.path))
 }
 
 pub(super) fn summary(name: &str, usages: usize, files: usize) -> String {
