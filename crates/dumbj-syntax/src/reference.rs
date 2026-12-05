@@ -233,11 +233,10 @@ impl SyntaxTree {
                 }
                 "update_expression" => return true,
                 "postfix_expression" | "prefix_expression" => {
-                    let text_of = |n: tree_sitter::Node<'_>| n.kind().to_owned();
                     let mut cursor = parent.walk();
                     return parent
                         .children(&mut cursor)
-                        .any(|child| matches!(text_of(child).as_str(), "++" | "--"));
+                        .any(|child| matches!(child.kind(), "++" | "--"));
                 }
                 _ => return false,
             }
