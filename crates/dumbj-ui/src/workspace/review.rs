@@ -1,7 +1,6 @@
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::AtomicBool;
 
 use dumbj_actions::Action;
 use dumbj_settings::{PullRequestRef, Review, UiRole};
@@ -16,6 +15,7 @@ use super::file_name;
 use super::popup::{list_height, popup_box, popup_layer};
 use super::review_tree::{self, Node, Row};
 use super::{LeftTool, ToolWindowState, Workspace};
+use crate::cancel::CancelFlag;
 use crate::file_tree::status_role;
 use crate::theme;
 
@@ -127,7 +127,7 @@ pub(super) struct ReviewWindow {
     selected: usize,
     scroll: UniformListScrollHandle,
     loading: bool,
-    cancel: Arc<AtomicBool>,
+    cancel: CancelFlag,
     task: Option<Task<()>>,
 }
 
@@ -180,12 +180,6 @@ impl ReviewWindow {
             self.collapsed.insert(path.clone());
         }
         self.rebuild_rows();
-    }
-}
-
-impl Drop for ReviewWindow {
-    fn drop(&mut self) {
-        self.cancel.store(true, Ordering::Relaxed);
     }
 }
 
@@ -395,7 +389,7 @@ impl Workspace {
             selected: 0,
             scroll: UniformListScrollHandle::new(),
             loading: true,
-            cancel: Arc::default(),
+            cancel: CancelFlag::default(),
             task: None,
         });
         let saved = self
@@ -506,9 +500,7 @@ impl Workspace {
         else {
             return;
         };
-        review.cancel.store(true, Ordering::Relaxed);
-        review.cancel = Arc::default();
-        let (spec, cancel) = (review.spec.clone(), review.cancel.clone());
+        let (spec, cancel) = (review.spec.clone(), review.cancel.renew());
         review.task = Some(cx.spawn(async move |this, cx| {
             let loaded = cx
                 .background_spawn(async move { load(&repository, &spec, &cancel) })

@@ -1,4 +1,5 @@
 mod assets;
+mod cancel;
 mod editor;
 mod editor_model;
 mod file_tree;

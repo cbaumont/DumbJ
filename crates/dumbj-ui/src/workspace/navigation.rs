@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
 use dumbj_actions::{Action, MouseStroke};
@@ -17,6 +17,7 @@ use gpui::{
 
 use super::Workspace;
 use super::popup::{list_height, popup_box, popup_layer};
+use crate::cancel::CancelFlag;
 use crate::theme;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -150,21 +151,15 @@ impl Chooser {
 
 pub(super) struct Indexing {
     done: Arc<AtomicUsize>,
-    cancel: Arc<AtomicBool>,
+    _cancel: CancelFlag,
     _task: Task<()>,
-}
-
-impl Drop for Indexing {
-    fn drop(&mut self) {
-        self.cancel.store(true, Ordering::Relaxed);
-    }
 }
 
 impl Workspace {
     pub(super) fn start_indexing(&mut self, root: PathBuf, cx: &mut Context<Self>) {
         let done = Arc::new(AtomicUsize::new(0));
-        let cancel = Arc::new(AtomicBool::new(false));
-        let (progress, cancelled) = (done.clone(), cancel.clone());
+        let cancel = CancelFlag::default();
+        let (progress, cancelled) = (done.clone(), cancel.shared());
         let task = cx.spawn(async move |this, cx| {
             let started = std::time::Instant::now();
             let index = cx
@@ -212,7 +207,7 @@ impl Workspace {
         });
         self.indexing = Some(Indexing {
             done,
-            cancel,
+            _cancel: cancel,
             _task: task,
         });
         cx.spawn(async move |this, cx| {

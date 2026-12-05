@@ -1,7 +1,7 @@
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::AtomicBool;
 
 use dumbj_index::{FileReader, Index, RevisionSource, index_revision, warm_hierarchy};
 use dumbj_syntax::Language;
@@ -10,6 +10,7 @@ use dumbj_vcs::{Repository, TreeFile, revision_path, split_revision_path};
 use gpui::{AppContext, Context, Task};
 
 use super::Workspace;
+use crate::cancel::CancelFlag;
 
 const BLOBS_PER_CALL: usize = 256;
 
@@ -17,14 +18,8 @@ pub(super) struct HeadIndex {
     revision: String,
     commit: String,
     index: Option<Arc<Index>>,
-    cancel: Arc<AtomicBool>,
+    cancel: CancelFlag,
     task: Option<Task<()>>,
-}
-
-impl Drop for HeadIndex {
-    fn drop(&mut self) {
-        self.cancel.store(true, Ordering::Relaxed);
-    }
 }
 
 fn relative_name(path: &Path) -> String {
@@ -168,7 +163,7 @@ impl Workspace {
                 revision: revision.to_owned(),
                 commit: commit.to_owned(),
                 index: None,
-                cancel: Arc::default(),
+                cancel: CancelFlag::default(),
                 task: None,
             });
         }
@@ -190,7 +185,7 @@ impl Workspace {
         if at.index.is_some() || at.task.is_some() {
             return;
         }
-        let (commit, cancel) = (at.commit.clone(), at.cancel.clone());
+        let (commit, cancel) = (at.commit.clone(), at.cancel.shared());
         at.task = Some(cx.spawn(async move |this, cx| {
             let started = std::time::Instant::now();
             let id = commit.clone();

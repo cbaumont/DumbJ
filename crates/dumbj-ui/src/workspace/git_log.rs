@@ -1,6 +1,5 @@
 use std::path::PathBuf;
-use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::AtomicBool;
 
 use dumbj_actions::Action;
 use dumbj_settings::UiRole;
@@ -14,6 +13,7 @@ use gpui::{
 use super::Workspace;
 use super::diff::DiffSides;
 use super::file_name;
+use crate::cancel::CancelFlag;
 use crate::file_tree::status_role;
 use crate::theme;
 
@@ -140,17 +140,11 @@ pub(super) struct GitWindow {
     files_scroll: UniformListScrollHandle,
     in_files: bool,
     loading: bool,
-    cancel: Arc<AtomicBool>,
+    cancel: CancelFlag,
     task: Option<Task<()>>,
     files_task: Option<Task<()>>,
     pub(super) visible: bool,
     pub(super) hidden_by_hide_all: bool,
-}
-
-impl Drop for GitWindow {
-    fn drop(&mut self) {
-        self.cancel.store(true, Ordering::Relaxed);
-    }
 }
 
 impl Workspace {
@@ -205,7 +199,7 @@ impl Workspace {
             files_scroll: UniformListScrollHandle::new(),
             in_files: false,
             loading: true,
-            cancel: Arc::default(),
+            cancel: CancelFlag::default(),
             task: None,
             files_task: None,
             visible: true,
@@ -227,10 +221,8 @@ impl Workspace {
         else {
             return;
         };
-        git.cancel.store(true, Ordering::Relaxed);
-        git.cancel = Arc::default();
         git.loading = true;
-        let (options, cancel) = (git.options.clone(), git.cancel.clone());
+        let (options, cancel) = (git.options.clone(), git.cancel.renew());
         git.task = Some(cx.spawn(async move |this, cx| {
             let loaded = cx
                 .background_spawn(async move { load_log(&repository, &options, &cancel) })
@@ -289,7 +281,7 @@ impl Workspace {
             .first()
             .cloned()
             .unwrap_or_else(|| EMPTY_TREE.to_owned());
-        let cancel = git.cancel.clone();
+        let cancel = git.cancel.shared();
         git.files_task = Some(cx.spawn(async move |this, cx| {
             let head = id.clone();
             let files = cx

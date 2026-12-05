@@ -1,5 +1,4 @@
 use std::path::Path;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use dumbj_actions::Action;
@@ -19,6 +18,7 @@ use super::Workspace;
 use super::file_name;
 use super::navigation::Location;
 use super::popup::{list_height, popup_box, popup_layer};
+use crate::cancel::CancelFlag;
 use crate::theme;
 
 const ROW_HEIGHT: f32 = 26.;
@@ -58,13 +58,7 @@ pub(super) struct SearchPopup {
     rows: Vec<Row>,
     selected: usize,
     scroll: UniformListScrollHandle,
-    cancel: Arc<AtomicBool>,
-}
-
-impl Drop for SearchPopup {
-    fn drop(&mut self) {
-        self.cancel.store(true, Ordering::Relaxed);
-    }
+    cancel: CancelFlag,
 }
 
 fn kind_tag(kind: SymbolKind) -> &'static str {
@@ -279,7 +273,7 @@ impl Workspace {
             rows: Vec::new(),
             selected: 0,
             scroll: UniformListScrollHandle::new(),
-            cancel: Arc::new(AtomicBool::new(false)),
+            cancel: CancelFlag::default(),
         });
         if !keep_query {
             self.search_input
@@ -340,9 +334,7 @@ impl Workspace {
         let (Some(index), Some(popup)) = (self.active_index(cx), self.search.as_mut()) else {
             return;
         };
-        popup.cancel.store(true, Ordering::Relaxed);
-        let cancel = Arc::new(AtomicBool::new(false));
-        popup.cancel = cancel.clone();
+        let cancel = popup.cancel.renew();
         let (mode, query) = (popup.mode, self.search_input.read(cx).text().to_owned());
         let task = cx.spawn(async move |this, cx| {
             let flag = cancel.clone();

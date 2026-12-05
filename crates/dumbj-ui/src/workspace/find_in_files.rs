@@ -16,6 +16,7 @@ use super::navigation::Location;
 use super::popup::{popup_box, popup_layer};
 use super::usages::{FindRow, FindWindow};
 use super::{file_name, plural};
+use crate::cancel::CancelFlag;
 use crate::text_input::TextInput;
 use crate::theme;
 
@@ -50,14 +51,8 @@ pub(super) struct FindInFiles {
     toggles: Toggles,
     directory: Option<PathBuf>,
     status: Status,
-    cancel: Arc<AtomicBool>,
+    cancel: CancelFlag,
     debounce: Option<Task<()>>,
-}
-
-impl Drop for FindInFiles {
-    fn drop(&mut self) {
-        self.cancel.store(true, Ordering::Relaxed);
-    }
 }
 
 fn find_rows(root: &std::path::Path, outcome: &Outcome) -> Vec<FindRow> {
@@ -125,7 +120,7 @@ impl Workspace {
             toggles,
             directory,
             status: Status::Idle,
-            cancel: Arc::new(AtomicBool::new(false)),
+            cancel: CancelFlag::default(),
             debounce: None,
         });
         self.find_query.update(cx, |input, cx| match seed {
@@ -150,9 +145,7 @@ impl Workspace {
         let Some(open) = self.find_in_files.as_mut() else {
             return;
         };
-        open.cancel.store(true, Ordering::Relaxed);
-        let cancel = Arc::new(AtomicBool::new(false));
-        open.cancel = cancel.clone();
+        let cancel = open.cancel.renew();
         open.debounce = Some(cx.spawn(async move |this, cx| {
             cx.background_executor().timer(DEBOUNCE).await;
             let _ = this.update(cx, |this, cx| this.run_find_in_files(&cancel, cx));
