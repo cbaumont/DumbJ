@@ -676,6 +676,13 @@ pub(crate) fn classify(
     let is_first = parent
         .named_child(0)
         .is_some_and(|first| first.id() == node.id());
+    let is_name = || {
+        let mut cursor = parent.walk();
+        parent
+            .named_children(&mut cursor)
+            .find(|child| !matches!(child.kind(), "modifiers" | "type_parameter_modifiers"))
+            .is_some_and(|name| name.id() == node.id())
+    };
     let preceding = || {
         let before = source.text_before(parent, node);
         let before: String = before.split_whitespace().collect();
@@ -727,7 +734,7 @@ pub(crate) fn classify(
         }
         "class_declaration" | "object_declaration" | "companion_object" | "type_alias"
         | "type_parameter" | "import_alias"
-            if is_first =>
+            if is_name() =>
         {
             (ReferenceRole::Declaration, None, false)
         }

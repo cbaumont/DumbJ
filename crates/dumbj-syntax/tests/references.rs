@@ -331,6 +331,21 @@ fn kotlin_reference_roles() {
         "named Declaration None"
     );
     assert_eq!(reference(Kotlin, "class Na§med"), "Named Declaration None");
+    for marked in [
+        "data class Na§med(val a: Int)",
+        "@Serializable\ndata class Na§med(val a: Int)",
+        "internal object Na§med",
+        "sealed interface Na§med",
+        "private typealias Na§med = Int",
+        "class C { private companion object Na§med }",
+        "fun <reified Na§med> f() {}",
+    ] {
+        assert_eq!(
+            reference(Kotlin, marked),
+            "Named Declaration None",
+            "{marked}"
+        );
+    }
 }
 
 #[test]
