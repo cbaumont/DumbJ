@@ -36,11 +36,11 @@ fn same_letter(a: char, b: char) -> bool {
     a == b || a.to_lowercase().eq(b.to_lowercase())
 }
 
-fn is_subsequence(pattern: &[char], chars: &[char]) -> bool {
+fn is_subsequence(pattern: &[char], chars: impl Iterator<Item = char>) -> bool {
     let mut remaining = pattern.iter();
     let mut next = remaining.next();
     for c in chars {
-        if next.is_some_and(|p| same_letter(*p, *c)) {
+        if next.is_some_and(|p| same_letter(*p, c)) {
             next = remaining.next();
         }
     }
@@ -60,13 +60,10 @@ pub fn fuzzy_match(pattern: &str, candidate: &str) -> Option<FuzzyMatch> {
             positions: Vec::new(),
         });
     }
+    if !is_subsequence(&pattern, candidate.chars()) {
+        return None;
+    }
     let chars: Vec<char> = candidate.chars().collect();
-    if pattern.len() > chars.len() {
-        return None;
-    }
-    if !is_subsequence(&pattern, &chars) {
-        return None;
-    }
 
     // best[p][c]: the best score of matching pattern[..=p] with pattern[p] on chars[c].
     let (rows, columns) = (pattern.len(), chars.len());
