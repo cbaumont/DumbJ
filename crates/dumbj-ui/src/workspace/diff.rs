@@ -14,6 +14,7 @@ use gpui::{
 use super::{Tab, Workspace, file_title};
 use crate::editor::{
     BlockClicked, ContextMenuRequested, DiffMarks, EditorView, LineActionClicked, MousePressed,
+    neighbour,
 };
 use crate::theme;
 
@@ -207,27 +208,13 @@ fn in_github_diff(hunks: &[Hunk], old_side: bool, first: usize, last: usize) -> 
     shown.is_some_and(|piece| piece.start <= first && last < piece.end)
 }
 
-fn neighbour(hunks: &[Hunk], line: usize, old_side: bool, forward: bool) -> Option<usize> {
-    let side = |hunk: &Hunk| {
-        if old_side {
+fn side(old: bool) -> impl Fn(&Hunk) -> Range<usize> {
+    move |hunk| {
+        if old {
             hunk.old.clone()
         } else {
             hunk.new.clone()
         }
-    };
-    if forward {
-        hunks
-            .iter()
-            .map(|hunk| side(hunk).start)
-            .find(|start| *start > line)
-    } else {
-        hunks
-            .iter()
-            .rev()
-            .map(side)
-            .filter(|lines| !lines.contains(&line))
-            .map(|lines| lines.start)
-            .find(|start| *start < line)
     }
 }
 
@@ -538,7 +525,7 @@ impl Workspace {
             return;
         };
         let line = editor.read(cx).caret_line_column().0.saturating_sub(1);
-        if let Some(target) = neighbour(&diff.hunks, line, diff.left_active, forward) {
+        if let Some(target) = neighbour(&diff.hunks, line, forward, side(diff.left_active)) {
             editor.update(cx, |editor, cx| editor.go_to(target + 1, None, cx));
         } else if !self.step_review_file(forward, window, cx) {
             let edge = if forward { "last" } else { "first" };
@@ -727,14 +714,14 @@ mod tests {
     #[test]
     fn next_and_previous_difference_on_each_side() {
         let hunks = hunks();
-        assert_eq!(neighbour(&hunks, 0, false, true), Some(2));
-        assert_eq!(neighbour(&hunks, 2, false, true), Some(9));
-        assert_eq!(neighbour(&hunks, 15, false, true), None);
-        assert_eq!(neighbour(&hunks, 11, false, false), Some(2));
-        assert_eq!(neighbour(&hunks, 0, true, true), Some(2));
-        assert_eq!(neighbour(&hunks, 7, true, true), Some(10));
-        assert_eq!(neighbour(&hunks, 12, true, false), Some(6));
-        assert_eq!(neighbour(&hunks, 2, true, false), None);
+        assert_eq!(neighbour(&hunks, 0, true, side(false)), Some(2));
+        assert_eq!(neighbour(&hunks, 2, true, side(false)), Some(9));
+        assert_eq!(neighbour(&hunks, 15, true, side(false)), None);
+        assert_eq!(neighbour(&hunks, 11, false, side(false)), Some(2));
+        assert_eq!(neighbour(&hunks, 0, true, side(true)), Some(2));
+        assert_eq!(neighbour(&hunks, 7, true, side(true)), Some(10));
+        assert_eq!(neighbour(&hunks, 12, false, side(true)), Some(6));
+        assert_eq!(neighbour(&hunks, 2, false, side(true)), None);
     }
 
     #[test]

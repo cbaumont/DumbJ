@@ -39,6 +39,7 @@ mod semantic;
 use blocks::Slot;
 pub(crate) use blocks::{Block, BlockRow, BlockTone};
 
+pub(crate) use changes::neighbour;
 pub(crate) use diff_marks::DiffMarks;
 
 pub(crate) use editing::EditorEvent;

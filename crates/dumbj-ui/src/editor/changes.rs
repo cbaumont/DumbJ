@@ -1,3 +1,4 @@
+use std::ops::Range;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -71,18 +72,24 @@ fn head_line(hunks: &[Hunk], line: usize) -> Option<usize> {
     Some(old_end + (line - new_end))
 }
 
-fn neighbour(hunks: &[Hunk], line: usize, forward: bool) -> Option<usize> {
+pub(crate) fn neighbour(
+    hunks: &[Hunk],
+    line: usize,
+    forward: bool,
+    side: impl Fn(&Hunk) -> Range<usize>,
+) -> Option<usize> {
     if forward {
         hunks
             .iter()
-            .map(|hunk| hunk.new.start)
+            .map(|hunk| side(hunk).start)
             .find(|start| *start > line)
     } else {
         hunks
             .iter()
             .rev()
-            .filter(|hunk| !hunk.new.contains(&line))
-            .map(|hunk| hunk.new.start)
+            .map(side)
+            .filter(|lines| !lines.contains(&line))
+            .map(|lines| lines.start)
             .find(|start| *start < line)
     }
 }
@@ -146,7 +153,8 @@ impl EditorView {
 
     pub(super) fn go_to_change(&mut self, forward: bool, cx: &mut Context<Self>) {
         let line = self.model.caret_point().line.get();
-        let Some(target) = neighbour(&self.changes.hunks, line, forward) else {
+        let Some(target) = neighbour(&self.changes.hunks, line, forward, |hunk| hunk.new.clone())
+        else {
             return;
         };
         let last = self.model.buffer().line_count() - 1;
@@ -235,12 +243,13 @@ mod tests {
     #[test]
     fn next_and_previous_change() {
         let hunks = hunks();
-        assert_eq!(neighbour(&hunks, 0, true), Some(1));
-        assert_eq!(neighbour(&hunks, 1, true), Some(6));
-        assert_eq!(neighbour(&hunks, 12, true), None);
-        assert_eq!(neighbour(&hunks, 9, false), Some(6));
-        assert_eq!(neighbour(&hunks, 7, false), Some(6));
-        assert_eq!(neighbour(&hunks, 1, false), None);
+        let neighbour = |line, forward| neighbour(&hunks, line, forward, |hunk| hunk.new.clone());
+        assert_eq!(neighbour(0, true), Some(1));
+        assert_eq!(neighbour(1, true), Some(6));
+        assert_eq!(neighbour(12, true), None);
+        assert_eq!(neighbour(9, false), Some(6));
+        assert_eq!(neighbour(7, false), Some(6));
+        assert_eq!(neighbour(1, false), None);
     }
 
     #[test]
