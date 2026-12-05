@@ -263,6 +263,7 @@ pub(crate) struct EditorView {
     inlays: Arc<Vec<(ByteOffset, String)>>,
     note_lines: Vec<(usize, usize)>,
     annotations: Option<Arc<Vec<String>>>,
+    annotation_width: usize,
     read_only: bool,
     scratch: bool,
     stamp: Option<FileStamp>,
@@ -426,6 +427,7 @@ impl EditorView {
             inlays: Arc::new(Vec::new()),
             note_lines: Vec::new(),
             annotations: None,
+            annotation_width: 0,
             read_only: true,
             scratch: false,
             stamp: None,
@@ -1125,7 +1127,7 @@ impl EditorView {
         let line_count = self.model.buffer().line_count();
         let digits = line_count.to_string().len().max(2);
         let digit_width = shape(window, "0".to_owned(), &[run(1, text_color)]).width;
-        let annotation_chars = self.annotation_width();
+        let annotation_chars = self.annotation_width;
         #[expect(
             clippy::cast_precision_loss,
             reason = "a line number has at most 20 digits"

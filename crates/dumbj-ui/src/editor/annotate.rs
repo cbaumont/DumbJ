@@ -12,15 +12,12 @@ impl EditorView {
         labels: Option<Arc<Vec<String>>>,
         cx: &mut Context<Self>,
     ) {
-        self.annotations = labels;
-        cx.notify();
-    }
-
-    pub(super) fn annotation_width(&self) -> usize {
-        self.annotations.as_ref().map_or(0, |labels| {
+        self.annotation_width = labels.as_ref().map_or(0, |labels| {
             let longest = labels.iter().map(|label| label.chars().count()).max();
             longest.unwrap_or(0).min(ANNOTATION_CHARS) + 2
-        })
+        });
+        self.annotations = labels;
+        cx.notify();
     }
 
     pub(crate) fn is_annotated(&self) -> bool {
