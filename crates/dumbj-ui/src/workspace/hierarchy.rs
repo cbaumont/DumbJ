@@ -15,8 +15,8 @@ use gpui::{
 
 mod exact;
 
-use super::Workspace;
 use super::navigation::{Chooser, ChooserItem, Location};
+use super::{ToolWindowState, Workspace};
 use crate::editor::{EditorView, GutterIcon};
 use crate::theme;
 
@@ -63,8 +63,7 @@ pub(super) struct HierarchyWindow {
     stash: Vec<Row>,
     selected: usize,
     scroll: UniformListScrollHandle,
-    pub(super) visible: bool,
-    pub(super) hidden_by_hide_all: bool,
+    pub(super) state: ToolWindowState,
 }
 
 struct Prepared {
@@ -511,8 +510,7 @@ impl Workspace {
             stash: Vec::new(),
             selected,
             scroll,
-            visible: true,
-            hidden_by_hide_all: false,
+            state: ToolWindowState::Visible,
         });
         self.pending_focus = Some(super::PendingFocus::Hierarchy);
         cx.notify();
@@ -565,11 +563,11 @@ impl Workspace {
         let Some(hierarchy) = self.hierarchy_window.as_mut() else {
             return;
         };
-        if hierarchy.visible && focused {
-            hierarchy.visible = false;
+        if hierarchy.state.is_visible() && focused {
+            hierarchy.state = ToolWindowState::Hidden;
             self.focus_fallback(window, cx);
         } else {
-            hierarchy.visible = true;
+            hierarchy.state = ToolWindowState::Visible;
             let focus = self.hierarchy_window_focus.clone();
             window.focus(&focus, cx);
         }

@@ -10,8 +10,8 @@ use gpui::{
     prelude::*, px, uniform_list,
 };
 
-use super::Workspace;
 use super::navigation::{Chooser, ChooserItem, Location};
+use super::{ToolWindowState, Workspace};
 use super::{file_name, plural};
 use crate::theme;
 
@@ -38,8 +38,7 @@ pub(super) struct FindWindow {
     selected: usize,
     scroll: UniformListScrollHandle,
     exact: bool,
-    pub(super) visible: bool,
-    pub(super) hidden_by_hide_all: bool,
+    pub(super) state: ToolWindowState,
 }
 
 impl FindWindow {
@@ -54,8 +53,7 @@ impl FindWindow {
             selected,
             scroll: UniformListScrollHandle::new(),
             exact,
-            visible: true,
-            hidden_by_hide_all: false,
+            state: ToolWindowState::Visible,
         }
     }
 
@@ -226,11 +224,11 @@ impl Workspace {
         let Some(find) = self.find_window.as_mut() else {
             return;
         };
-        if find.visible && focused {
-            find.visible = false;
+        if find.state.is_visible() && focused {
+            find.state = ToolWindowState::Hidden;
             self.focus_fallback(window, cx);
         } else {
-            find.visible = true;
+            find.state = ToolWindowState::Visible;
             let focus = self.find_window_focus.clone();
             window.focus(&focus, cx);
         }

@@ -136,6 +136,12 @@ enum ToolWindowState {
     HiddenByHideAll,
 }
 
+impl ToolWindowState {
+    fn is_visible(self) -> bool {
+        self == Self::Visible
+    }
+}
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum LeftTool {
     Project,
@@ -437,7 +443,10 @@ impl Workspace {
                 |editor: &Entity<EditorView>| editor.read(cx).focus_handle().is_focused(window);
             focused(&tab.editor) || tab.diff.as_ref().is_some_and(|diff| focused(diff.left()))
         });
-        let find_window_shown = self.find_window.as_ref().is_some_and(|find| find.visible);
+        let find_window_shown = self
+            .find_window
+            .as_ref()
+            .is_some_and(|find| find.state.is_visible());
         if self.peek_open() {
             FocusArea::Peek
         } else if self.chooser.is_some() {
@@ -466,7 +475,10 @@ impl Workspace {
             FocusArea::GitFilter
         } else if self.git_window_focused(window) {
             FocusArea::Git
-        } else if self.hierarchy_window.as_ref().is_some_and(|h| h.visible)
+        } else if self
+            .hierarchy_window
+            .as_ref()
+            .is_some_and(|h| h.state.is_visible())
             && self.hierarchy_window_focus.is_focused(window)
         {
             FocusArea::HierarchyWindow
@@ -961,35 +973,33 @@ impl Workspace {
 
     fn hide_all_tool_windows(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let hiding = self.project_window == ToolWindowState::Visible
-            || self.find_window.as_ref().is_some_and(|find| find.visible)
-            || self.hierarchy_window.as_ref().is_some_and(|h| h.visible)
-            || self.git_window.as_ref().is_some_and(|git| git.visible);
+            || self
+                .find_window
+                .as_ref()
+                .is_some_and(|find| find.state.is_visible())
+            || self
+                .hierarchy_window
+                .as_ref()
+                .is_some_and(|h| h.state.is_visible())
+            || self
+                .git_window
+                .as_ref()
+                .is_some_and(|git| git.state.is_visible());
         let bottom = [
-            self.find_window
-                .as_mut()
-                .map(|w| (&mut w.visible, &mut w.hidden_by_hide_all)),
-            self.hierarchy_window
-                .as_mut()
-                .map(|w| (&mut w.visible, &mut w.hidden_by_hide_all)),
-            self.git_window
-                .as_mut()
-                .map(|w| (&mut w.visible, &mut w.hidden_by_hide_all)),
+            self.find_window.as_mut().map(|w| &mut w.state),
+            self.hierarchy_window.as_mut().map(|w| &mut w.state),
+            self.git_window.as_mut().map(|w| &mut w.state),
         ];
-        for (visible, hidden_by_hide_all) in bottom.into_iter().flatten() {
-            if hiding && *visible {
-                (*visible, *hidden_by_hide_all) = (false, true);
-            } else if !hiding && *hidden_by_hide_all {
-                (*visible, *hidden_by_hide_all) = (true, false);
-            }
-        }
-        match (self.project_window, hiding) {
-            (ToolWindowState::Visible, _) => {
-                self.project_window = ToolWindowState::HiddenByHideAll;
-            }
-            (ToolWindowState::HiddenByHideAll, false) => {
-                self.project_window = ToolWindowState::Visible;
-            }
-            (ToolWindowState::HiddenByHideAll, true) | (ToolWindowState::Hidden, _) => {}
+        for state in bottom
+            .into_iter()
+            .flatten()
+            .chain([&mut self.project_window])
+        {
+            *state = match (*state, hiding) {
+                (ToolWindowState::Visible, _) => ToolWindowState::HiddenByHideAll,
+                (ToolWindowState::HiddenByHideAll, false) => ToolWindowState::Visible,
+                (state, _) => state,
+            };
         }
         if hiding {
             self.focus_fallback(window, cx);
@@ -1650,7 +1660,7 @@ impl Workspace {
         let hierarchy = self
             .hierarchy_window
             .as_ref()
-            .filter(|h| h.visible)
+            .filter(|h| h.state.is_visible())
             .map(|h| {
                 self.render_hierarchy_window(h, window, cx)
                     .into_any_element()
@@ -1658,12 +1668,12 @@ impl Workspace {
         let git = self
             .git_window
             .as_ref()
-            .filter(|git| git.visible)
+            .filter(|git| git.state.is_visible())
             .map(|git| self.render_git_window(git, window, cx).into_any_element());
         let find = self
             .find_window
             .as_ref()
-            .filter(|find| find.visible)
+            .filter(|find| find.state.is_visible())
             .map(|find| self.render_find_window(find, window, cx).into_any_element());
         hierarchy.into_iter().chain(git).chain(find).collect()
     }

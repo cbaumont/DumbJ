@@ -10,9 +10,9 @@ use gpui::{
     UniformListScrollHandle, Window, div, prelude::*, px, uniform_list,
 };
 
-use super::Workspace;
 use super::diff::DiffSides;
 use super::file_name;
+use super::{ToolWindowState, Workspace};
 use crate::cancel::CancelFlag;
 use crate::file_tree::status_role;
 use crate::theme;
@@ -124,10 +124,6 @@ fn load_log(
     }))
 }
 
-#[expect(
-    clippy::struct_excessive_bools,
-    reason = "independent flags, not a state machine"
-)]
 pub(super) struct GitWindow {
     options: LogOptions,
     commits: Vec<Commit>,
@@ -143,13 +139,14 @@ pub(super) struct GitWindow {
     cancel: CancelFlag,
     task: Option<Task<()>>,
     files_task: Option<Task<()>>,
-    pub(super) visible: bool,
-    pub(super) hidden_by_hide_all: bool,
+    pub(super) state: ToolWindowState,
 }
 
 impl Workspace {
     fn git_window_shown(&self) -> bool {
-        self.git_window.as_ref().is_some_and(|git| git.visible)
+        self.git_window
+            .as_ref()
+            .is_some_and(|git| git.state.is_visible())
     }
 
     pub(super) fn git_filter_focused(&self, window: &Window, cx: &gpui::App) -> bool {
@@ -166,7 +163,7 @@ impl Workspace {
         }
         if self.git_window_focused(window) {
             if let Some(git) = self.git_window.as_mut() {
-                git.visible = false;
+                git.state = ToolWindowState::Hidden;
             }
             self.focus_fallback(window, cx);
             cx.notify();
@@ -177,7 +174,7 @@ impl Workspace {
             return;
         }
         if let Some(git) = self.git_window.as_mut() {
-            git.visible = true;
+            git.state = ToolWindowState::Visible;
         }
         let focus = self.git_focus.clone();
         window.focus(&focus, cx);
@@ -202,8 +199,7 @@ impl Workspace {
             cancel: CancelFlag::default(),
             task: None,
             files_task: None,
-            visible: true,
-            hidden_by_hide_all: false,
+            state: ToolWindowState::Visible,
         });
         let focus = self.git_focus.clone();
         window.focus(&focus, cx);
