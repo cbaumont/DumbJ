@@ -307,8 +307,7 @@ pub(crate) fn binders<'t>(
         return if child.kind() == "type_parameters" {
             named_children(child)
                 .into_iter()
-                .filter_map(|parameter| named_children(parameter).into_iter().next())
-                .filter(|name| name.kind() == "type_identifier")
+                .filter_map(|parameter| child_of_kind(parameter, "type_identifier"))
                 .map(|name| Binder::new(name, None))
                 .collect()
         } else {

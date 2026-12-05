@@ -586,13 +586,7 @@ fn facade_name(file: &crate::index::IndexedFile) -> Option<String> {
     let stem = file.path.file_stem()?.to_str()?;
     let identifier: String = stem
         .chars()
-        .map(|c| {
-            if c.is_alphanumeric() || c == '_' {
-                c
-            } else {
-                '_'
-            }
-        })
+        .map(|c| if dumbj_text::is_word_char(c) { c } else { '_' })
         .collect();
     Some(format!("{}Kt", capitalise(&identifier)))
 }

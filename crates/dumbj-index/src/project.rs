@@ -50,7 +50,7 @@ pub(crate) fn gradle_includes(settings: &str) -> Vec<String> {
         let starts_word = !before
             .chars()
             .next_back()
-            .is_some_and(|c| c.is_alphanumeric() || c == '_');
+            .is_some_and(dumbj_text::is_word_char);
         let ends_word = rest.starts_with(|c: char| c == '(' || c.is_whitespace());
         if !starts_word || !ends_word {
             continue;
