@@ -18,7 +18,7 @@ pub use hierarchy::{
     overriders, super_members, superclass, warm_hierarchy,
 };
 pub use index::{FileId, FileReader, Index, IndexedFile, SymbolId};
-pub use indexer::{absolute, cache_path, index_file, index_project, index_project_cached};
+pub use indexer::{ProjectIndexer, absolute, cache_path, index_file, index_project};
 pub use project::{Module, ModuleId, ProjectModel, SourceKind, SourceRoot};
 pub use resolve::{
     Decision, LibraryTarget, Resolution, Site, Target, Tier, library_targets, resolve,

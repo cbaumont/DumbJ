@@ -7,10 +7,11 @@ mod common;
 
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 use common::{MONEY, freight_root, shop_root};
-use dumbj_index::{CacheStamp, Index, IndexStore, cache_path, index_project, index_project_cached};
+use dumbj_index::{CacheStamp, Index, IndexStore, ProjectIndexer, cache_path, index_project};
 use dumbj_syntax::{FileFacts, Language, Platform};
 
 struct Scratch(PathBuf);
@@ -69,9 +70,30 @@ fn summary(index: &Index) -> Summary {
     files
 }
 
-fn run_cached(root: &Path, db: &Path) -> Index {
-    let mut store = IndexStore::open(db).unwrap();
-    index_project_cached(root, &mut store, &AtomicBool::new(false), |_| {}).unwrap()
+fn indexer(root: &Path, db: &Path) -> ProjectIndexer {
+    ProjectIndexer::new(root.to_path_buf(), Some(IndexStore::open(db).unwrap()))
+}
+
+fn run_cached(root: &Path, db: &Path) -> Arc<Index> {
+    indexer(root, db)
+        .index(&AtomicBool::new(false), |_| {})
+        .unwrap()
+}
+
+fn uncached(root: &Path) -> Summary {
+    summary(&index_project(root, &AtomicBool::new(false), |_| {}).unwrap())
+}
+
+const GONE: &str = "core/src/main/java/com/shop/core/Priced.java";
+
+fn change_the_project(root: &Path) {
+    fs::write(
+        root.join(MONEY),
+        "package com.shop.core;\npublic class Rewritten { void extra() {} }\n",
+    )
+    .unwrap();
+    fs::remove_file(root.join(GONE)).unwrap();
+    fs::write(root.join("core/Fresh.java"), "class Fresh {}\n").unwrap();
 }
 
 fn symbol_names(index: &Index, relative: &str) -> Vec<String> {
@@ -138,27 +160,62 @@ fn modified_deleted_and_new_files_are_brought_up_to_date() {
     let scratch = Scratch::new("changes");
     let root = scratch.project();
     run_cached(&root, &scratch.db());
-    let gone = "core/src/main/java/com/shop/core/Priced.java";
-    assert!(root.join(gone).exists());
-
-    fs::write(
-        root.join(MONEY),
-        "package com.shop.core;\npublic class Rewritten { void extra() {} }\n",
-    )
-    .unwrap();
-    fs::remove_file(root.join(gone)).unwrap();
-    fs::write(root.join("core/Fresh.java"), "class Fresh {}\n").unwrap();
+    assert!(root.join(GONE).exists());
+    change_the_project(&root);
 
     let index = run_cached(&root, &scratch.db());
     assert_eq!(symbol_names(&index, MONEY), ["Rewritten", "extra"]);
-    assert!(index.files().all(|(_, file)| file.relative != gone));
+    assert!(index.files().all(|(_, file)| file.relative != GONE));
     assert_eq!(symbol_names(&index, "core/Fresh.java"), ["Fresh"]);
 
     assert_eq!(summary(&run_cached(&root, &scratch.db())), summary(&index));
     let store = IndexStore::open(&scratch.db()).unwrap();
     let stored = store.load().unwrap();
-    assert!(!stored.contains_key(gone));
+    assert!(!stored.contains_key(GONE));
     assert!(stored.contains_key("core/Fresh.java"));
+}
+
+#[test]
+fn a_second_run_reuses_the_previous_index_and_catches_up_with_changes() {
+    let scratch = Scratch::new("previous");
+    let root = scratch.project();
+    let mut indexer = indexer(&root, &scratch.db());
+    let first = indexer.index(&AtomicBool::new(false), |_| {}).unwrap();
+    sql(
+        &scratch.db(),
+        &format!(
+            "UPDATE symbols SET name = 'FromCache' WHERE idx = 0
+             AND file_id = (SELECT id FROM files WHERE path = '{MONEY}')"
+        ),
+    );
+    let again = indexer.index(&AtomicBool::new(false), |_| {}).unwrap();
+    assert_eq!(
+        summary(&again),
+        summary(&first),
+        "taken from memory, not the store"
+    );
+
+    change_the_project(&root);
+    let changed = indexer.index(&AtomicBool::new(false), |_| {}).unwrap();
+    assert_eq!(summary(&changed), uncached(&root));
+    assert_eq!(summary(&run_cached(&root, &scratch.db())), uncached(&root));
+}
+
+#[test]
+fn updating_paths_matches_a_full_index_and_the_store() {
+    let scratch = Scratch::new("update");
+    let root = scratch.project();
+    let mut indexer = indexer(&root, &scratch.db());
+    indexer.index(&AtomicBool::new(false), |_| {}).unwrap();
+    change_the_project(&root);
+    let paths = [MONEY, GONE, MONEY, "core/Fresh.java"].map(|path| root.join(path));
+    let updated = indexer.update(&paths).unwrap();
+    let mut expected = uncached(&root);
+    expected.retain(|(path, _, _)| path != "core/Fresh.java");
+    assert_eq!(summary(&updated), expected, "new files wait for a walk");
+    assert_eq!(summary(&run_cached(&root, &scratch.db())), uncached(&root));
+    let again = indexer.index(&AtomicBool::new(false), |_| {}).unwrap();
+    assert_eq!(summary(&again), uncached(&root));
 }
 
 #[test]
@@ -209,9 +266,10 @@ fn rows_with_unknown_kinds_are_parsed_again() {
 #[test]
 fn cancelling_returns_nothing_and_saves_nothing() {
     let scratch = Scratch::new("cancel");
-    let mut store = IndexStore::open(&scratch.db()).unwrap();
     let cancelled = AtomicBool::new(true);
-    assert!(index_project_cached(&shop_root(), &mut store, &cancelled, |_| {}).is_none());
+    let mut indexer = indexer(&shop_root(), &scratch.db());
+    assert!(indexer.index(&cancelled, |_| {}).is_none());
+    let store = IndexStore::open(&scratch.db()).unwrap();
     assert_eq!(store.load().unwrap().len(), 0);
 }
 

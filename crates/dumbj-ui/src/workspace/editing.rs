@@ -4,6 +4,7 @@ use dumbj_settings::UiRole;
 use gpui::{Context, Entity, IntoElement, Window, div, prelude::*, px};
 
 use super::Workspace;
+use super::navigation::IndexJob;
 use crate::editor::{EditorEvent, EditorView};
 use crate::theme;
 
@@ -42,6 +43,7 @@ impl Workspace {
             }
             EditorEvent::StatusChanged => cx.notify(),
             EditorEvent::Synced => {
+                self.upkeep.saved.push(editor.read(cx).path().to_path_buf());
                 self.schedule_index_refresh(cx);
                 self.refresh_repository(cx);
             }
@@ -49,11 +51,18 @@ impl Workspace {
     }
 
     fn schedule_index_refresh(&mut self, cx: &mut Context<Self>) {
-        self.index_refresh = Some(cx.spawn(async move |this, cx| {
+        self.upkeep.timer = Some(cx.spawn(async move |this, cx| {
             cx.background_executor().timer(INDEX_REFRESH_DELAY).await;
             let _ = this.update(cx, |this, cx| {
-                if let Some(root) = this.project.as_ref().map(|project| project.root.clone()) {
-                    this.start_indexing(root, cx);
+                let saved = std::mem::take(&mut this.upkeep.saved);
+                let whole_project = std::mem::take(&mut this.upkeep.whole_project);
+                let Some(root) = this.project.as_ref().map(|project| project.root.clone()) else {
+                    return;
+                };
+                if whole_project || this.index.is_none() {
+                    this.run_indexer(root, IndexJob::Project, cx);
+                } else if !saved.is_empty() {
+                    this.run_indexer(root, IndexJob::Files(saved), cx);
                 }
             });
         }));
@@ -77,6 +86,7 @@ impl Workspace {
                 tab.editor.update(cx, EditorView::check_disk);
             }
             if self.project.is_some() && self.index.is_some() {
+                self.upkeep.whole_project = true;
                 self.schedule_index_refresh(cx);
             }
             self.refresh_repository(cx);

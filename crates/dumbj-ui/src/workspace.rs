@@ -6,7 +6,7 @@ use dumbj_settings::UiRole;
 use gpui::{
     AnyElement, App, Bounds, Context, CursorStyle, Decorations, Entity, FocusHandle, IntoElement,
     KeyDownEvent, ModifiersChangedEvent, MouseButton, MouseDownEvent, PathPromptOptions, Pixels,
-    Point, Render, ResizeEdge, Size, Subscription, Task, Window, WindowBounds, WindowDecorations,
+    Point, Render, ResizeEdge, Size, Subscription, Window, WindowBounds, WindowDecorations,
     WindowOptions, div, prelude::*, px, size, svg,
 };
 
@@ -217,7 +217,7 @@ pub(crate) struct Workspace {
     jars: Option<std::sync::Arc<dumbj_jars::JarIndex>>,
     indexing: Option<Indexing>,
     smart: smart::Smart,
-    index_refresh: Option<Task<()>>,
+    upkeep: navigation::IndexUpkeep,
     repository: Option<dumbj_vcs::Repository>,
     head: Head,
     history: NavigationHistory,
@@ -385,7 +385,7 @@ impl Workspace {
             jars: None,
             indexing: None,
             smart: smart::Smart::default(),
-            index_refresh: None,
+            upkeep: navigation::IndexUpkeep::default(),
             repository: None,
             head: Head::default(),
             history: NavigationHistory::default(),

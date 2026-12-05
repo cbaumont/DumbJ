@@ -1,12 +1,11 @@
 use std::path::PathBuf;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use dumbj_actions::{Action, MouseStroke};
 use dumbj_index::{
-    Decision, Index, IndexStore, Resolution, Target, cache_path, index_project,
-    index_project_cached, warm_hierarchy,
+    Decision, Index, IndexStore, ProjectIndexer, Resolution, Target, cache_path, warm_hierarchy,
 };
 use dumbj_settings::UiRole;
 use dumbj_text::ByteOffset;
@@ -155,8 +154,46 @@ pub(super) struct Indexing {
     _task: Task<()>,
 }
 
+type SharedIndexer = Arc<Mutex<Option<ProjectIndexer>>>;
+
+#[derive(Default)]
+pub(super) struct IndexUpkeep {
+    indexer: Option<(PathBuf, SharedIndexer)>,
+    pub(super) saved: Vec<PathBuf>,
+    pub(super) whole_project: bool,
+    pub(super) timer: Option<Task<()>>,
+}
+
+pub(super) enum IndexJob {
+    Project,
+    Files(Vec<PathBuf>),
+}
+
+fn open_indexer(root: PathBuf) -> ProjectIndexer {
+    let store = cache_path(&root)
+        .ok_or_else(|| "no cache directory".to_owned())
+        .and_then(|path| IndexStore::open(&path).map_err(|error| error.to_string()))
+        .inspect_err(|reason| {
+            tracing::warn!(%reason, "index cache unavailable; indexing without it");
+        })
+        .ok();
+    ProjectIndexer::new(root, store)
+}
+
 impl Workspace {
     pub(super) fn start_indexing(&mut self, root: PathBuf, cx: &mut Context<Self>) {
+        self.run_indexer(root, IndexJob::Project, cx);
+    }
+
+    pub(super) fn run_indexer(&mut self, root: PathBuf, job: IndexJob, cx: &mut Context<Self>) {
+        let indexer = match &self.upkeep.indexer {
+            Some((at, indexer)) if *at == root => indexer.clone(),
+            _ => {
+                let indexer = SharedIndexer::default();
+                self.upkeep.indexer = Some((root.clone(), indexer.clone()));
+                indexer
+            }
+        };
         let done = Arc::new(AtomicUsize::new(0));
         let cancel = CancelFlag::default();
         let (progress, cancelled) = (done.clone(), cancel.shared());
@@ -165,19 +202,11 @@ impl Workspace {
             let index = cx
                 .background_spawn(async move {
                     let report = |count| progress.store(count, Ordering::Relaxed);
-                    let store = cache_path(&root)
-                        .ok_or_else(|| "no cache directory".to_owned())
-                        .and_then(|path| {
-                            IndexStore::open(&path).map_err(|error| error.to_string())
-                        });
-                    let index = match store {
-                        Ok(mut store) => {
-                            index_project_cached(&root, &mut store, &cancelled, report)
-                        }
-                        Err(reason) => {
-                            tracing::warn!(%reason, "index cache unavailable; indexing without it");
-                            index_project(&root, &cancelled, report)
-                        }
+                    let mut indexer = indexer.lock().unwrap_or_else(PoisonError::into_inner);
+                    let indexer = indexer.get_or_insert_with(|| open_indexer(root));
+                    let index = match job {
+                        IndexJob::Project => indexer.index(&cancelled, report),
+                        IndexJob::Files(paths) => indexer.update(&paths),
                     };
                     if let Some(index) = &index {
                         warm_hierarchy(index);
@@ -193,7 +222,7 @@ impl Workspace {
                         elapsed = ?started.elapsed(),
                         "project indexed"
                     );
-                    this.index = Some(Arc::new(index));
+                    this.index = Some(index);
                     this.sync_watched_files(cx);
                     for (editor, path) in this.working_editors() {
                         this.refresh_gutter_icons(&editor, &path, cx);
