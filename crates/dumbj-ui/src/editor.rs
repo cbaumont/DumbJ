@@ -165,7 +165,7 @@ struct SearchState {
 struct HighlightCache {
     buffer_version: u64,
     lines: Range<usize>,
-    spans: Vec<HighlightSpan>,
+    spans: Arc<[HighlightSpan]>,
 }
 
 #[derive(Clone)]
@@ -1050,7 +1050,7 @@ impl EditorView {
         }
     }
 
-    fn highlights_for(&mut self, lines: Range<usize>) -> &[HighlightSpan] {
+    fn highlights_for(&mut self, lines: Range<usize>) -> Arc<[HighlightSpan]> {
         let buffer = self.model.buffer();
         let version = buffer.version();
         let cached = self.highlights.as_ref().is_some_and(|cache| {
@@ -1086,12 +1086,12 @@ impl EditorView {
             self.highlights = Some(HighlightCache {
                 buffer_version: version,
                 lines: start..end,
-                spans,
+                spans: spans.into(),
             });
         }
         self.highlights
             .as_ref()
-            .map_or(&[], |cache| cache.spans.as_slice())
+            .map_or_else(|| Arc::from([]), |cache| cache.spans.clone())
     }
 
     #[expect(
@@ -1188,7 +1188,7 @@ impl EditorView {
         let last_line = (self.model.folds.line_of(last_text_row) + 1).min(line_count);
 
         // Collect per-line highlight runs before shaping, since both need `self`.
-        let spans = self.highlights_for(first_line..last_line).to_vec();
+        let spans = self.highlights_for(first_line..last_line);
         let buffer = self.model.buffer();
         let mut span_index = spans
             .partition_point(|span| span.range.end <= buffer.line_start(LineIndex(first_line)));
