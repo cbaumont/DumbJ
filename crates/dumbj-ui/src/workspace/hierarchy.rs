@@ -642,11 +642,6 @@ impl Workspace {
         cx: &Context<Self>,
     ) -> impl IntoElement {
         let selected = index == hierarchy.selected;
-        let background = match (selected, focused) {
-            (true, true) => Some(UiRole::Selected),
-            (true, false) => Some(UiRole::SelectedInactive),
-            (false, _) => None,
-        };
         let marker = match row.expansion {
             Expansion::Leaf => " ",
             Expansion::Collapsed => "▸",
@@ -666,10 +661,7 @@ impl Workspace {
                         u16::try_from(row.depth).unwrap_or(u16::MAX),
                     )))
             .pr(px(12.))
-            .when_some(background, |r, role| r.bg(theme::ui(cx, role)))
-            .when(!selected, |r| {
-                r.hover(|style| style.bg(theme::ui(cx, UiRole::Hover)))
-            })
+            .map(|row| theme::list_row(row, selected, focused, cx))
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(move |this, event: &gpui::MouseDownEvent, window, cx| {

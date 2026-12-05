@@ -232,11 +232,6 @@ impl FileTree {
         } else {
             icon("icons/file.svg", UiRole::FileIcon)
         };
-        let background = match (selected, focused) {
-            (true, true) => Some(UiRole::Selected),
-            (true, false) => Some(UiRole::SelectedInactive),
-            (false, _) => None,
-        };
         #[expect(clippy::cast_precision_loss, reason = "tree depth is small")]
         let indent = px(8. + INDENT * row.depth as f32);
         div()
@@ -248,10 +243,7 @@ impl FileTree {
             .gap(px(5.))
             .pl(indent)
             .pr(px(8.))
-            .when_some(background, |row, role| row.bg(theme::ui(cx, role)))
-            .when(!selected, |row| {
-                row.hover(|style| style.bg(theme::ui(cx, UiRole::Hover)))
-            })
+            .map(|row| theme::list_row(row, selected, focused, cx))
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(move |this, event, window, cx| {

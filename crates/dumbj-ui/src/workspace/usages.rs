@@ -320,11 +320,6 @@ impl Workspace {
         cx: &Context<Self>,
     ) -> impl IntoElement {
         let selected = index == find.selected;
-        let background = match (selected, focused) {
-            (true, true) => Some(UiRole::Selected),
-            (true, false) => Some(UiRole::SelectedInactive),
-            (false, _) => None,
-        };
         let content = match row {
             FindRow::File { relative, count } => div()
                 .flex()
@@ -372,10 +367,7 @@ impl Workspace {
             .flex()
             .items_center()
             .px(px(12.))
-            .when_some(background, |row, role| row.bg(theme::ui(cx, role)))
-            .when(!selected, |row| {
-                row.hover(|style| style.bg(theme::ui(cx, UiRole::Hover)))
-            })
+            .map(|row| theme::list_row(row, selected, focused, cx))
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(move |this, event: &gpui::MouseDownEvent, window, cx| {

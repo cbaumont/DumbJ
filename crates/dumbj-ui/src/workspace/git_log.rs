@@ -515,11 +515,6 @@ impl Workspace {
         cx: &Context<Self>,
     ) -> impl IntoElement {
         let selected = index == git.selected;
-        let background = match (selected, focused && !git.in_files) {
-            (true, true) => Some(UiRole::Selected),
-            (true, false) => Some(UiRole::SelectedInactive),
-            (false, _) => None,
-        };
         let graph = git
             .graph
             .get(index)
@@ -542,10 +537,7 @@ impl Workspace {
             .items_center()
             .gap(px(8.))
             .px(px(8.))
-            .when_some(background, |row, role| row.bg(theme::ui(cx, role)))
-            .when(!selected, |row| {
-                row.hover(|style| style.bg(theme::ui(cx, UiRole::Hover)))
-            })
+            .map(|row| theme::list_row(row, selected, focused && !git.in_files, cx))
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(move |this, _, window, cx| {
@@ -587,11 +579,6 @@ impl Workspace {
         cx: &Context<Self>,
     ) -> impl IntoElement {
         let selected = index == git.file_selected;
-        let background = match (selected, focused && git.in_files) {
-            (true, true) => Some(UiRole::Selected),
-            (true, false) => Some(UiRole::SelectedInactive),
-            (false, _) => None,
-        };
         let folder = change
             .path
             .parent()
@@ -604,10 +591,7 @@ impl Workspace {
             .items_center()
             .gap(px(8.))
             .px(px(12.))
-            .when_some(background, |row, role| row.bg(theme::ui(cx, role)))
-            .when(!selected, |row| {
-                row.hover(|style| style.bg(theme::ui(cx, UiRole::Hover)))
-            })
+            .map(|row| theme::list_row(row, selected, focused && git.in_files, cx))
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(move |this, event: &gpui::MouseDownEvent, window, cx| {
