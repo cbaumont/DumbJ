@@ -754,3 +754,65 @@ fn kotlin_scope_functions() {
         "the element type of a function's return type"
     );
 }
+
+#[test]
+fn unresolved_kotlin_names_may_be_top_level_library_declarations() {
+    use dumbj_index::{ArgumentKind, LibraryTarget, library_function, library_targets};
+    let index = freight_index();
+    let at = |file: &str, snippet: &str| caret_in(&freight_root(), file, snippet);
+    let function = |file: &str, snippet: &str| {
+        let caret = at(file, snippet);
+        library_function(caret.site(&index), caret.offset)
+    };
+    let println = function(SHIPPING, "{ print§ln(it) }").unwrap();
+    assert_eq!(println.name, "println");
+    assert_eq!(
+        println.scopes[0],
+        ["freight"],
+        "the file's own package first"
+    );
+    assert!(println.scopes[2].contains(&"kotlin.io".to_owned()));
+    assert_eq!(println.call.map(|arguments| arguments.len()), Some(1));
+
+    let list_of = function("src/main/kotlin/freight/Scopes.kt", "list§Of(carrier)").unwrap();
+    let kinds: Vec<ArgumentKind> = list_of
+        .call
+        .unwrap()
+        .into_iter()
+        .map(|argument| argument.kind)
+        .collect();
+    assert_eq!(
+        kinds,
+        [ArgumentKind::Project],
+        "a project type as the argument"
+    );
+    assert_eq!(
+        function("src/main/kotlin/freight/Scopes.kt", "it.na§me }"),
+        None,
+        "qualified names are members, not top-level"
+    );
+    assert_eq!(
+        function(
+            "src/main/java/freight/app/Checks.java",
+            "requireNon§Null(value)"
+        ),
+        None
+    );
+
+    let statics = |snippet: &str| {
+        let caret = at("src/main/java/freight/app/Checks.java", snippet);
+        library_targets(caret.site(&index), caret.offset)
+    };
+    let target = |class: &str, member: &str| LibraryTarget {
+        class: class.to_owned(),
+        member: Some(member.to_owned()),
+    };
+    assert_eq!(
+        statics("requireNon§Null(value)"),
+        [target("java.util.Objects", "requireNonNull")]
+    );
+    assert_eq!(
+        statics("assertEq§uals(value"),
+        [target("org.junit.Assert", "assertEquals")]
+    );
+}

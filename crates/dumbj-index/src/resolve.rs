@@ -11,6 +11,7 @@ use dumbj_syntax::{
 use dumbj_text::{Buffer, ByteOffset, ByteRange};
 
 use crate::index::{FileId, Index, SymbolId};
+use crate::library::{ArgumentKind, LibraryArgument, LibraryFunction};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Tier {
@@ -585,7 +586,7 @@ fn facade_name(file: &crate::index::IndexedFile) -> Option<String> {
     Some(format!("{}Kt", capitalise(&identifier)))
 }
 
-fn scalar_group(name: &str) -> Option<u8> {
+pub(crate) fn scalar_group(name: &str) -> Option<u8> {
     match name {
         "String" => Some(0),
         "Int" | "Long" | "Short" | "Byte" | "Double" | "Float" | "Char" | "int" | "long"
@@ -600,7 +601,7 @@ pub(crate) fn simple_name(type_name: &str) -> &str {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-enum Fit {
+pub(crate) enum Fit {
     No,
     Maybe,
     Exact,
@@ -1948,7 +1949,7 @@ impl Lookup<'_> {
                 .into_iter()
                 .map(|name| class(name, None))
                 .collect(),
-            None => Vec::new(),
+            None => self.statically_imported(&reference.name),
             Some(qualifier) => {
                 let owner = match self.receiver(qualifier, at, 0) {
                     Receiver::External(type_name) => Some(type_name),
@@ -1971,6 +1972,128 @@ impl Lookup<'_> {
             }
         }
     }
+}
+
+impl Lookup<'_> {
+    /// `assertEquals` after `import static org.junit.Assert.assertEquals` or `….Assert.*`.
+    fn statically_imported(&self, name: &str) -> Vec<LibraryTarget> {
+        let facts = self.resolver.facts(self.site.file);
+        let imports = facts.map_or(&[][..], |facts| facts.imports.as_slice());
+        let named: Vec<LibraryTarget> = imports
+            .iter()
+            .filter_map(|import| {
+                let (owner, member) = import.path.rsplit_once('.')?;
+                (import.local_name() == Some(name)).then(|| LibraryTarget {
+                    class: owner.to_owned(),
+                    member: Some(member.to_owned()),
+                })
+            })
+            .collect();
+        if !named.is_empty() {
+            return named;
+        }
+        imports
+            .iter()
+            .filter(|import| import.wildcard && import.is_static)
+            .map(|import| LibraryTarget {
+                class: import.path.clone(),
+                member: Some(name.to_owned()),
+            })
+            .collect()
+    }
+
+    fn library_function(&self, reference: &Reference) -> Option<LibraryFunction> {
+        if self.resolver.language != Language::Kotlin {
+            return None;
+        }
+        if reference.in_import {
+            let package = match &reference.qualifier {
+                Some(Qualifier::Name(package) | Qualifier::Path(package)) => package.clone(),
+                _ => String::new(),
+            };
+            return Some(LibraryFunction {
+                name: reference.name.clone(),
+                scopes: vec![vec![package]],
+                call: None,
+            });
+        }
+        if reference.qualifier.is_some() || reference.role == ReferenceRole::Type {
+            return None;
+        }
+        let at = reference.range.start;
+        let call = reference
+            .arguments
+            .as_ref()
+            .filter(|_| reference.role == ReferenceRole::Call)
+            .map(|arguments| {
+                arguments
+                    .iter()
+                    .map(|argument| LibraryArgument {
+                        name: argument.name.clone(),
+                        trailing: argument.trailing,
+                        kind: self.library_argument(&argument.value, at),
+                    })
+                    .collect()
+            });
+        let facts = self.resolver.facts(self.site.file);
+        let imports = facts.map_or(&[][..], |facts| facts.imports.as_slice());
+        if let Some((package, name)) = imports
+            .iter()
+            .find(|import| import.local_name() == Some(reference.name.as_str()))
+            .and_then(|import| import.path.rsplit_once('.'))
+        {
+            return Some(LibraryFunction {
+                name: name.to_owned(),
+                scopes: vec![vec![package.to_owned()]],
+                call,
+            });
+        }
+        let own = facts
+            .and_then(|facts| facts.package.clone())
+            .unwrap_or_default();
+        let wildcards = imports
+            .iter()
+            .filter(|import| import.wildcard)
+            .map(|import| import.path.clone())
+            .collect();
+        let implicit = implicit_packages(Language::Kotlin)
+            .iter()
+            .map(|package| (*package).to_owned())
+            .collect();
+        Some(LibraryFunction {
+            name: reference.name.clone(),
+            scopes: vec![vec![own], wildcards, implicit],
+            call,
+        })
+    }
+
+    fn library_argument(&self, value: &Qualifier, at: ByteOffset) -> ArgumentKind {
+        match self.argument_type(value, at, 1) {
+            Receiver::Function => ArgumentKind::Lambda,
+            Receiver::External(name) => ArgumentKind::Library(name),
+            Receiver::Types(types)
+                if types.iter().all(|id| {
+                    self.resolver
+                        .symbol(*id)
+                        .is_some_and(|symbol| symbol.kind != SymbolKind::TypeAlias)
+                }) =>
+            {
+                ArgumentKind::Project
+            }
+            _ => ArgumentKind::Unknown,
+        }
+    }
+}
+
+/// A top-level declaration of a Kotlin library that a reference the project does not
+/// declare may mean; `None` outside Kotlin and for qualified references.
+#[must_use]
+pub fn library_function(site: Site<'_>, offset: ByteOffset) -> Option<LibraryFunction> {
+    let reference = site.tree.reference_at(site.buffer, offset)?;
+    if reference.role == ReferenceRole::Declaration {
+        return None;
+    }
+    Lookup::new(site, &reference).library_function(&reference)
 }
 
 /// Where a reference that the project does not declare may lead in a library, best

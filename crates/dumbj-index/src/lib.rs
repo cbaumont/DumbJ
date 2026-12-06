@@ -5,6 +5,7 @@ mod fuzzy;
 mod hierarchy;
 mod index;
 mod indexer;
+mod library;
 mod project;
 mod resolve;
 mod revision;
@@ -19,9 +20,11 @@ pub use hierarchy::{
 };
 pub use index::{FileId, FileReader, Index, IndexedFile, SymbolId};
 pub use indexer::{ProjectIndexer, absolute, cache_path, index_file, index_project};
+pub use library::{ArgumentKind, LibraryArgument, LibraryFunction};
 pub use project::{Module, ModuleId, ProjectModel, SourceKind, SourceRoot};
 pub use resolve::{
-    Decision, LibraryTarget, Resolution, Site, Target, Tier, library_targets, resolve,
+    Decision, LibraryTarget, Resolution, Site, Target, Tier, library_function, library_targets,
+    resolve,
 };
 pub use revision::{RevisionSource, index_revision};
 pub use search::{HitTarget, SearchHit, SearchScope, file_structure, search};
