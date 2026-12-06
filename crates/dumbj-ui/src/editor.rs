@@ -1689,7 +1689,6 @@ impl Render for EditorView {
             .track_focus(&self.focus)
             .size_full()
             .bg(theme::ui(cx, UiRole::Background))
-            .cursor(CursorStyle::IBeam)
             .child(content)
     }
 }
@@ -1728,7 +1727,7 @@ impl IntoElement for EditorElement {
 
 impl Element for EditorElement {
     type RequestLayoutState = ();
-    type PrepaintState = (EditorLayout, Hitbox);
+    type PrepaintState = (EditorLayout, Hitbox, Hitbox);
 
     fn id(&self) -> Option<ElementId> {
         None
@@ -1764,7 +1763,12 @@ impl Element for EditorElement {
         let layout = self
             .editor
             .update(cx, |editor, cx| editor.layout(bounds, window, cx));
-        (layout, hitbox)
+        let text = Bounds::from_corners(
+            layout.text_bounds.origin,
+            layout.text_bounds.bottom_right() - point(SCROLLBAR_WIDTH, px(0.)),
+        );
+        let text = window.insert_hitbox(text, HitboxBehavior::Normal);
+        (layout, hitbox, text)
     }
 
     fn paint(
@@ -1773,10 +1777,11 @@ impl Element for EditorElement {
         _inspector_id: Option<&InspectorElementId>,
         bounds: Bounds<Pixels>,
         _request_layout: &mut Self::RequestLayoutState,
-        (layout, hitbox): &mut Self::PrepaintState,
+        (layout, hitbox, text): &mut Self::PrepaintState,
         window: &mut Window,
         cx: &mut App,
     ) {
+        window.set_cursor_style(CursorStyle::IBeam, text);
         window.with_content_mask(Some(ContentMask { bounds }), |window| {
             for (origin, number) in &layout.numbers {
                 paint_line(number, *origin, window, cx);
