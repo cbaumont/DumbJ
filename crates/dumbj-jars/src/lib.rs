@@ -4,8 +4,8 @@ use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use dumbj_syntax::Language;
-use dumbj_text::{Buffer, ByteOffset};
+use dumbj_syntax::{Language, Symbol, SymbolKind};
+use dumbj_text::{Buffer, ByteOffset, ByteRange};
 
 #[derive(Debug, thiserror::Error)]
 pub enum JarError {
@@ -139,13 +139,16 @@ fn without_module(stem: &str) -> &str {
     }
 }
 
-fn stem_of(entry: &str) -> Option<&str> {
-    let stem = entry
+fn source_stem(entry: &str) -> Option<&str> {
+    entry
         .strip_suffix(".java")
-        .or_else(|| entry.strip_suffix(".kt"))?;
-    let name = stem.rsplit('/').next()?;
-    let ignored = name.contains('-') || name == "package-info" || name == "module-info";
-    (!ignored).then_some(stem)
+        .or_else(|| entry.strip_suffix(".kt"))
+}
+
+/// Files named like `-Util.kt` or `package-info.java` hold no class of that name.
+fn names_class(stem: &str) -> bool {
+    let name = stem.rsplit('/').next().unwrap_or(stem);
+    !(name.contains('-') || name == "package-info" || name == "module-info")
 }
 
 fn class_from_source(head: &str, stem: &str) -> Option<String> {
@@ -195,10 +198,18 @@ impl ClassSource {
     }
 }
 
+/// A top-level function, property or type alias of a Kotlin library file.
+#[derive(Debug, Clone)]
+pub struct TopLevel {
+    pub source: ClassSource,
+    pub symbol: Symbol,
+}
+
 #[derive(Debug, Default)]
 pub struct JarIndex {
     jars: Vec<SourceJar>,
     classes: HashMap<String, Vec<(usize, String)>>,
+    kotlin_packages: HashMap<String, Vec<(usize, String)>>,
 }
 
 impl JarIndex {
@@ -207,6 +218,7 @@ impl JarIndex {
     #[must_use]
     pub fn build(jars: Vec<SourceJar>, cancelled: &AtomicBool) -> Option<Self> {
         let mut classes: HashMap<String, Vec<(usize, String)>> = HashMap::new();
+        let mut kotlin_packages: HashMap<String, Vec<(usize, String)>> = HashMap::new();
         for (position, jar) in jars.iter().enumerate() {
             if cancelled.load(Ordering::Relaxed) {
                 return None;
@@ -224,20 +236,45 @@ impl JarIndex {
                 .map(std::borrow::Cow::into_owned)
                 .collect();
             for entry in entries {
-                let Some(stem) = stem_of(&entry) else {
+                let Some(stem) = source_stem(&entry) else {
                     continue;
                 };
-                let class = match source_set_of(stem) {
+                let kotlin = Path::new(&entry)
+                    .extension()
+                    .is_some_and(|extension| extension == "kt");
+                if !kotlin && !names_class(stem) {
+                    continue;
+                }
+                let qualified = match source_set_of(stem) {
                     Some((_, rest)) => read_head(&mut archive, &entry)
                         .and_then(|head| class_from_source(&head, rest)),
                     None => Some(without_module(stem).replace('/', ".")),
                 };
-                if let Some(class) = class {
-                    classes.entry(class).or_default().push((position, entry));
+                let Some(qualified) = qualified else {
+                    continue;
+                };
+                if kotlin {
+                    let package = qualified
+                        .rsplit_once('.')
+                        .map_or("", |(package, _)| package);
+                    kotlin_packages
+                        .entry(package.to_owned())
+                        .or_default()
+                        .push((position, entry.clone()));
+                }
+                if names_class(stem) {
+                    classes
+                        .entry(qualified)
+                        .or_default()
+                        .push((position, entry));
                 }
             }
         }
-        Some(Self { jars, classes })
+        Some(Self {
+            jars,
+            classes,
+            kotlin_packages,
+        })
     }
 
     #[must_use]
@@ -271,6 +308,126 @@ impl JarIndex {
         found.dedup_by(|later, earlier| later.jar.path == earlier.jar.path);
         found
     }
+
+    /// The top-level declarations called `name` in the Kotlin files of `package`, in
+    /// every jar, newest version first. Only the files that mention the name are parsed.
+    #[must_use]
+    pub fn top_level(&self, package: &str, name: &str) -> Vec<TopLevel> {
+        let Some(entries) = self.kotlin_packages.get(package) else {
+            return Vec::new();
+        };
+        let mut found = Vec::new();
+        for (position, jar) in self.jars.iter().enumerate() {
+            let mut in_jar = entries.iter().filter(|(at, _)| *at == position).peekable();
+            if in_jar.peek().is_none() {
+                continue;
+            }
+            let mut archive = match open(&jar.path) {
+                Ok(archive) => archive,
+                Err(error) => {
+                    tracing::debug!(%error, "skipping source jar");
+                    continue;
+                }
+            };
+            for (_, entry) in in_jar {
+                let Some(text) = read_from(&mut archive, entry) else {
+                    continue;
+                };
+                if !text.contains(name) {
+                    continue;
+                }
+                found.extend(
+                    top_level_in(&text, name)
+                        .into_iter()
+                        .map(|symbol| TopLevel {
+                            source: ClassSource {
+                                jar: jar.clone(),
+                                entry: entry.clone(),
+                            },
+                            symbol,
+                        }),
+                );
+            }
+        }
+        found.sort_by_key(|top| std::cmp::Reverse(version_key(&top.source.jar.version)));
+        found
+    }
+}
+
+fn read_from(archive: &mut zip::ZipArchive<File>, entry: &str) -> Option<String> {
+    let mut file = archive.by_name(entry).ok()?;
+    let mut bytes = Vec::new();
+    file.read_to_end(&mut bytes).ok()?;
+    Some(String::from_utf8_lossy(&bytes).into_owned())
+}
+
+/// Parses only the signatures of the declarations that may be it: the generated
+/// stdlib files are megabytes of top-level functions, too slow to parse whole.
+fn top_level_in(text: &str, name: &str) -> Vec<Symbol> {
+    let mut found = Vec::new();
+    let mut start = 0;
+    for line in text.split_inclusive('\n') {
+        let at = start;
+        start += line.len();
+        if !may_declare(line, name) {
+            continue;
+        }
+        let rest = &text[at..];
+        let signature = &rest[..signature_end(rest)];
+        let buffer = Buffer::new(signature);
+        let Ok(Some(tree)) = dumbj_syntax::parse(Language::Kotlin, &buffer, || false) else {
+            continue;
+        };
+        let shift = |range: &mut ByteRange| {
+            *range = ByteOffset(range.start.get() + at)..ByteOffset(range.end.get() + at);
+        };
+        found.extend(
+            tree.facts(&buffer)
+                .symbols
+                .into_iter()
+                .filter(|symbol| {
+                    symbol.parent.is_none()
+                        && symbol.name == name
+                        && matches!(
+                            symbol.kind,
+                            SymbolKind::Function | SymbolKind::Property | SymbolKind::TypeAlias
+                        )
+                })
+                .map(|mut symbol| {
+                    shift(&mut symbol.range);
+                    shift(&mut symbol.name_range);
+                    symbol
+                }),
+        );
+    }
+    found
+}
+
+/// Top-level declarations start in the first column; members and bodies are indented.
+fn may_declare(line: &str, name: &str) -> bool {
+    if !line.starts_with(|c: char| c.is_alphabetic() || c == '@') {
+        return false;
+    }
+    let mut words = line.split(|c: char| !(c.is_alphanumeric() || c == '_'));
+    let mut keyword = false;
+    words.any(|word| {
+        keyword |= matches!(word, "fun" | "val" | "var" | "typealias");
+        keyword && word == name
+    })
+}
+
+/// Where the signature starting `rest` ends: at its body, initializer or line end.
+fn signature_end(rest: &str) -> usize {
+    let mut depth = 0usize;
+    for (at, c) in rest.char_indices() {
+        match c {
+            '(' | '[' => depth += 1,
+            ')' | ']' => depth = depth.saturating_sub(1),
+            '{' | '=' | '\n' if depth == 0 => return at,
+            _ => {}
+        }
+    }
+    rest.len()
 }
 
 #[must_use]
@@ -377,6 +534,7 @@ mod tests {
 
     #[test]
     fn source_entries_name_classes_and_skip_package_and_module_info() {
+        let stem_of = |entry| source_stem(entry).filter(|stem| names_class(stem));
         assert_eq!(stem_of("okio/Buffer.kt"), Some("okio/Buffer"));
         assert_eq!(stem_of("java/util/List.java"), Some("java/util/List"));
         assert_eq!(stem_of("okio/package-info.java"), None);
@@ -400,6 +558,22 @@ mod tests {
             class_from_source("package ;\n", "x/Buffer").as_deref(),
             Some("Buffer")
         );
+    }
+
+    #[test]
+    fn signatures_of_top_level_declarations_are_parsed_alone() {
+        let text = "package kotlin\n\n@InlineOnly\npublic inline fun <T> check(\n    value: Boolean,\n    message: () -> Any = { \"x\" },\n): T {\n    fun check() {}\n}\nval check: Int\n    get() = 1\nvar check = mutableListOf<Int>()\nclass A { fun check() {} }\n// fun check\n";
+        let found = top_level_in(text, "check");
+        let names: Vec<&str> = found
+            .iter()
+            .map(|symbol| &text[symbol.name_range.start.get()..symbol.name_range.end.get()])
+            .collect();
+        assert_eq!(names, ["check", "check", "check"], "{found:?}");
+        assert_eq!(found[0].parameters.as_ref().map(Vec::len), Some(2));
+        assert_eq!(found[1].kind, SymbolKind::Property);
+        assert_eq!(found[2].kind, SymbolKind::Property);
+        assert!(!may_declare("fun checked() {}", "check"));
+        assert!(!may_declare("check(fun() {})", "check"));
     }
 
     #[test]

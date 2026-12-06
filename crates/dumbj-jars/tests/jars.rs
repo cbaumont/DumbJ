@@ -213,3 +213,72 @@ fn jdk_source_zips_drop_the_module_directory() {
     );
     assert!(read_virtual(&path).unwrap().contains("interface List"));
 }
+
+#[test]
+fn top_level_declarations_are_found_by_package_and_name() {
+    let scratch = Scratch::new("top-level");
+    let stdlib = |version: &str| {
+        scratch.0.join(format!(
+            "org.jetbrains.kotlin/kotlin-stdlib/{version}/h/kotlin-stdlib-{version}-sources.jar"
+        ))
+    };
+    let console = "@file:JvmName(\"ConsoleKt\")\npackage kotlin.io\n\npublic actual fun println(message: Any?) {}\npublic fun println(message: Int) {}\nclass Printer { fun println() {} }\n";
+    write_jar(
+        &stdlib("2.5.0"),
+        &[
+            ("jvmMain/kotlin/io/Console.kt", console),
+            (
+                "commonMain/kotlin/io/Console.kt",
+                "package kotlin.io\n\npublic expect fun println(message: Any?)\n",
+            ),
+            (
+                "commonMain/kotlin/util/Standard.kt",
+                "package kotlin\n\npublic fun TODO(): Nothing = throw Error()\n",
+            ),
+            (
+                "commonMain/-Strings.kt",
+                "package kotlin.text\n\nval println = 1\n",
+            ),
+        ],
+    );
+    write_jar(
+        &stdlib("2.4.20"),
+        &[("jvmMain/kotlin/io/Console.kt", console)],
+    );
+    let jars = discover(std::slice::from_ref(&scratch.0), &AtomicBool::new(false)).unwrap();
+    let index = JarIndex::build(jars, &AtomicBool::new(false)).unwrap();
+
+    let found = index.top_level("kotlin.io", "println");
+    let seen: Vec<(&str, &str, String)> = found
+        .iter()
+        .map(|top| {
+            let parameter = top.symbol.parameters.as_ref().unwrap()[0].type_name.clone();
+            (
+                top.source.jar.version.as_str(),
+                top.source.entry.as_str(),
+                parameter.unwrap_or_default(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        seen.len(),
+        5,
+        "members of classes are not top-level: {seen:?}"
+    );
+    assert_eq!(seen[0].0, "2.5.0", "newest first");
+    assert!(seen.contains(&("2.5.0", "commonMain/kotlin/io/Console.kt", "Any".to_owned())));
+    assert!(seen.contains(&("2.4.20", "jvmMain/kotlin/io/Console.kt", "Int".to_owned())));
+
+    assert_eq!(
+        index.top_level("kotlin", "TODO").len(),
+        1,
+        "package from the package line"
+    );
+    assert_eq!(
+        index.top_level("kotlin.text", "println").len(),
+        1,
+        "files named with a dash hold top-level declarations"
+    );
+    assert!(index.top_level("kotlin.io", "print").is_empty());
+    assert!(index.top_level("kotlin.missing", "println").is_empty());
+}
