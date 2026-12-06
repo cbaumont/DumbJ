@@ -121,7 +121,10 @@ impl Workspace {
             .text_color(theme::ui(cx, role))
             .cursor_pointer()
             .hover(|style| style.bg(theme::ui(cx, UiRole::Hover)))
-            .on_click(cx.listener(|this, _, _, cx| this.toggle_editing(cx)))
+            .on_click(cx.listener(|this, _, window, cx| {
+                this.toggle_editing(cx);
+                this.focus_fallback(window, cx);
+            }))
             .tooltip(Tooltip::view(title, self.shortcut(Action::ToggleEditing)))
             .child(
                 svg()

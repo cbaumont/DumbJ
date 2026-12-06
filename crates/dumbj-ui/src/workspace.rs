@@ -870,9 +870,15 @@ impl Workspace {
             _ => match action.scope() {
                 Scope::Window => true,
                 Scope::Editor => has_editor && !popup_open,
-                Scope::Text => self.focus_area(window, cx) != FocusArea::None,
+                Scope::Text => self.text_action_enabled(action, window, cx),
             },
         }
+    }
+
+    /// Escape with nothing focused returns to the editor.
+    fn text_action_enabled(&self, action: Action, window: &Window, cx: &App) -> bool {
+        self.focus_area(window, cx) != FocusArea::None
+            || (action == Action::Escape && self.active.is_some())
     }
 
     fn enabled_actions(&self, window: &Window, cx: &App) -> Vec<Action> {
@@ -1116,7 +1122,11 @@ impl Workspace {
                     editor.update(cx, |editor, cx| editor.handle_action(action, cx));
                 }
             }
-            FocusArea::None => {}
+            FocusArea::None => {
+                if action == Action::Escape {
+                    self.focus_fallback(window, cx);
+                }
+            }
         }
     }
 
