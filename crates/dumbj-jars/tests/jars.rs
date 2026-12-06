@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 
 use dumbj_jars::{
-    JarIndex, SourceJar, discover, locate, named_by_build, read_virtual, split_virtual_path,
+    JarIndex, SourceJar, discover, locate, named_by_build, pin, read_virtual, split_virtual_path,
     virtual_path,
 };
 use dumbj_syntax::Language;
@@ -195,6 +195,23 @@ fn build_files_pick_the_version() {
         &jar("2.3.21"),
         "version = \"2.3.21\" of something else"
     ));
+    let bundled = SourceJar {
+        path: PathBuf::from("/g/org.jetbrains.kotlinx/jupyter/0.13.0/h/jupyter-0.13.0-sources.jar"),
+        artifact: "jupyter".to_owned(),
+        version: "0.13.0".to_owned(),
+    };
+    let jars = vec![jar("2.3.21"), bundled, jar("2.4.10")];
+    let kept = pin(jars.clone(), toml, |jar| jar);
+    assert_eq!(
+        kept,
+        [jar("2.3.21")],
+        "other artifacts that bundle it go too"
+    );
+    assert_eq!(
+        pin(jars.clone(), "", |jar| jar),
+        jars,
+        "nothing named keeps all"
+    );
 }
 
 #[test]

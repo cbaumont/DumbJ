@@ -360,30 +360,23 @@ impl JarIndex {
     }
 }
 
-/// `items` without the other versions of an artifact whose version the build files name.
+/// Only the items from the jar the build files name, when they name exactly one of the
+/// jars holding `items`; all of them otherwise.
 pub fn pin<T>(items: Vec<T>, build: &str, jar_of: impl Fn(&T) -> &SourceJar) -> Vec<T> {
-    let mut named: HashMap<&str, Vec<&Path>> = HashMap::new();
-    for jar in items.iter().map(&jar_of) {
-        if named_by_build(jar, build) {
-            let paths = named.entry(jar.artifact.as_str()).or_default();
-            if !paths.contains(&jar.path.as_path()) {
-                paths.push(&jar.path);
-            }
-        }
+    let mut named = items
+        .iter()
+        .map(&jar_of)
+        .filter(|jar| named_by_build(jar, build))
+        .map(|jar| jar.path.clone());
+    let Some(only) = named.next() else {
+        return items;
+    };
+    if named.any(|path| path != only) {
+        return items;
     }
-    let keep: HashMap<String, PathBuf> = named
-        .into_iter()
-        .filter_map(|(artifact, paths)| match paths.as_slice() {
-            [only] => Some((artifact.to_owned(), only.to_path_buf())),
-            _ => None,
-        })
-        .collect();
     items
         .into_iter()
-        .filter(|item| {
-            let jar = jar_of(item);
-            keep.get(&jar.artifact).is_none_or(|path| *path == jar.path)
-        })
+        .filter(|item| jar_of(item).path == only)
         .collect()
 }
 
