@@ -496,13 +496,30 @@ pub fn read_virtual(path: &Path) -> Result<String, JarError> {
 /// Kotlin property behind a Java-style getter), else the class, else the file start.
 #[must_use]
 pub fn locate(source: &str, language: Language, class: &str, member: Option<&str>) -> ByteOffset {
+    find(source, language, class, member, true).unwrap_or(ByteOffset(0))
+}
+
+/// Where `class` declares `member`; `None` when it does not, as for an inherited member
+/// or a Kotlin extension.
+#[must_use]
+pub fn locate_member(
+    source: &str,
+    language: Language,
+    class: &str,
+    member: &str,
+) -> Option<ByteOffset> {
+    find(source, language, class, Some(member), false)
+}
+
+fn find(
+    source: &str,
+    language: Language,
+    class: &str,
+    member: Option<&str>,
+    or_class: bool,
+) -> Option<ByteOffset> {
     let buffer = Buffer::new(source);
-    let Some(tree) = dumbj_syntax::parse(language, &buffer, || false)
-        .ok()
-        .flatten()
-    else {
-        return ByteOffset(0);
-    };
+    let tree = dumbj_syntax::parse(language, &buffer, || false).ok()??;
     let facts = tree.facts(&buffer);
     let owner = facts
         .symbols
@@ -524,8 +541,12 @@ pub fn locate(source: &str, language: Language, class: &str, member: Option<&str
         })
     });
     found
-        .or_else(|| owner.and_then(|owner| facts.symbols.get(owner)))
-        .map_or(ByteOffset(0), |symbol| symbol.name_range.start)
+        .or_else(|| {
+            owner
+                .filter(|_| or_class || member.is_none())
+                .and_then(|owner| facts.symbols.get(owner))
+        })
+        .map(|symbol| symbol.name_range.start)
 }
 
 #[cfg(test)]

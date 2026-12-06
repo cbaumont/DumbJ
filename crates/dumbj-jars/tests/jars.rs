@@ -8,8 +8,8 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 
 use dumbj_jars::{
-    JarIndex, SourceJar, discover, locate, named_by_build, read_virtual, split_virtual_path,
-    virtual_path,
+    JarIndex, SourceJar, discover, locate, locate_member, named_by_build, read_virtual,
+    split_virtual_path, virtual_path,
 };
 use dumbj_syntax::Language;
 
@@ -160,6 +160,13 @@ fn locates_classes_members_and_getters() {
     );
     assert_eq!(at(Some("missing")), "Buffer");
     assert_eq!(locate("not code", Language::Kotlin, "Nope", None).get(), 0);
+    let member = |member| locate_member(BUFFER_KT, Language::Kotlin, "Buffer", member);
+    assert!(member("readUtf8").is_some());
+    assert_eq!(
+        member("missing"),
+        None,
+        "only `locate` falls back to the class"
+    );
 }
 
 #[test]
