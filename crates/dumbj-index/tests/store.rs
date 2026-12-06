@@ -115,21 +115,19 @@ fn sql(db: &Path, statement: &str) {
 fn cached_index_equals_the_uncached_one_and_survives_a_second_run() {
     for root in [shop_root(), freight_root()] {
         let scratch = Scratch::new("roundtrip");
-        let expected = summary(&index_project(&root, &AtomicBool::new(false), |_| {}).unwrap());
+        let expected = uncached(&root);
         assert!(expected.len() > 1);
         assert_eq!(summary(&run_cached(&root, &scratch.db())), expected);
         assert_eq!(summary(&run_cached(&root, &scratch.db())), expected);
     }
-}
-
-#[test]
-fn the_freight_fixture_covers_what_the_cache_must_keep() {
-    let facts: Vec<FileFacts> =
-        summary(&index_project(&freight_root(), &AtomicBool::new(false), |_| {}).unwrap())
-            .into_iter()
-            .map(|(_, _, facts)| facts)
-            .collect();
-    assert!(facts.iter().any(|facts| facts.jvm_name.is_some()));
+    let facts: Vec<FileFacts> = uncached(&freight_root())
+        .into_iter()
+        .map(|(_, _, facts)| facts)
+        .collect();
+    assert!(
+        facts.iter().any(|facts| facts.jvm_name.is_some()),
+        "the fixture covers JVM names"
+    );
     let platforms: Vec<_> = facts
         .iter()
         .flat_map(|facts| &facts.symbols)
