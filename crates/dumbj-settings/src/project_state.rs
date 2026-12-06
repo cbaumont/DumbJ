@@ -62,6 +62,9 @@ pub struct ProjectState {
     pub review: Option<Review>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub smart_off: bool,
+    /// Width of the left tool windows in logical pixels.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub left_width: Option<u16>,
 }
 
 impl ProjectState {

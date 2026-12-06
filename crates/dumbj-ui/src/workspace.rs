@@ -4,10 +4,10 @@ use std::time::Instant;
 use dumbj_actions::{Action, Bindings, Dispatch, KeyDispatcher, Scope, ShortcutStyle};
 use dumbj_settings::UiRole;
 use gpui::{
-    AnyElement, App, Bounds, Context, CursorStyle, Decorations, Entity, FocusHandle, IntoElement,
-    KeyDownEvent, ModifiersChangedEvent, MouseButton, MouseDownEvent, PathPromptOptions, Pixels,
-    Point, Render, ResizeEdge, Size, Subscription, Window, WindowBounds, WindowDecorations,
-    WindowOptions, div, prelude::*, px, size, svg,
+    AnyElement, App, Bounds, Context, CursorStyle, Decorations, DragMoveEvent, Entity, FocusHandle,
+    IntoElement, KeyDownEvent, ModifiersChangedEvent, MouseButton, MouseDownEvent,
+    PathPromptOptions, Pixels, Point, Render, ResizeEdge, Size, Subscription, Window, WindowBounds,
+    WindowDecorations, WindowOptions, div, prelude::*, px, size, svg,
 };
 
 use crate::editor::{ContextMenuRequested, EditorView, GutterIconClicked, MousePressed};
@@ -95,6 +95,8 @@ use usages::FindWindow;
 const HEADER_HEIGHT: Pixels = px(40.);
 const STRIPE_WIDTH: Pixels = px(40.);
 const TOOL_WINDOW_WIDTH: Pixels = px(280.);
+const MIN_TOOL_WINDOW_WIDTH: Pixels = px(160.);
+const MIN_EDITOR_WIDTH: Pixels = px(200.);
 const TAB_BAR_HEIGHT: Pixels = px(36.);
 const STATUS_BAR_HEIGHT: Pixels = px(26.);
 const RESIZE_BORDER: Pixels = px(6.);
@@ -154,6 +156,15 @@ enum LeftTool {
     Project,
     Review,
     Pulls,
+}
+
+#[derive(Clone, Copy)]
+struct LeftResize;
+
+impl Render for LeftResize {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        gpui::Empty
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -409,7 +420,6 @@ impl Workspace {
                 TextInput::new("Filter: text  author:  path:  branch:  since:  until:", cx)
             }),
             hierarchy_window_focus: cx.focus_handle(),
-
             usages_cancel: std::sync::Arc::default(),
             pending_focus: None,
             status_message: None,
@@ -1322,6 +1332,52 @@ impl Workspace {
             .children(review.into_iter().flatten())
     }
 
+    fn left_width(&self) -> Pixels {
+        self.state
+            .left_width
+            .map_or(TOOL_WINDOW_WIDTH, |width| px(f32::from(width)))
+    }
+
+    fn render_left_frame(&self, panel: AnyElement, cx: &mut Context<Self>) -> AnyElement {
+        let handle = div()
+            .id("left-resize")
+            .absolute()
+            .top_0()
+            .bottom_0()
+            .right_0()
+            .w(px(5.))
+            .cursor(CursorStyle::ResizeLeftRight)
+            .on_drag(LeftResize, |drag, _, _, cx| cx.new(|_| *drag))
+            .on_drag_move(cx.listener(Self::resize_left));
+        div()
+            .w(self.left_width())
+            .flex_none()
+            .relative()
+            .flex()
+            .child(panel)
+            .child(handle)
+            .into_any_element()
+    }
+
+    fn resize_left(
+        &mut self,
+        event: &DragMoveEvent<LeftResize>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let widest = (window.viewport_size().width - STRIPE_WIDTH - MIN_EDITOR_WIDTH)
+            .max(MIN_TOOL_WINDOW_WIDTH);
+        let width = (event.event.position.x - STRIPE_WIDTH).clamp(MIN_TOOL_WINDOW_WIDTH, widest);
+        #[expect(
+            clippy::cast_possible_truncation,
+            clippy::cast_sign_loss,
+            reason = "clamped to a positive width narrower than the window"
+        )]
+        let width = f32::from(width).round() as u16;
+        self.state.left_width = Some(width);
+        cx.notify();
+    }
+
     fn render_left_window(&self, window: &Window, cx: &mut Context<Self>) -> Option<AnyElement> {
         Some(match self.left_content() {
             review::LeftContent::Project => {
@@ -1345,8 +1401,8 @@ impl Workspace {
             .text_color(theme::ui(cx, UiRole::TextMuted))
             .child("Project");
         div()
-            .w(TOOL_WINDOW_WIDTH)
-            .flex_none()
+            .flex_1()
+            .min_w_0()
             .flex()
             .flex_col()
             .bg(theme::ui(cx, UiRole::PanelBackground))
@@ -1744,7 +1800,8 @@ impl Render for Workspace {
         let client_decorated = matches!(window.window_decorations(), Decorations::Client { .. });
         let project_window = (self.project_window == ToolWindowState::Visible)
             .then(|| self.render_left_window(window, cx))
-            .flatten();
+            .flatten()
+            .map(|panel| self.render_left_frame(panel, cx));
         let stripe = self
             .project
             .is_some()
@@ -1786,6 +1843,9 @@ impl Render for Workspace {
             .text_size(px(13.))
             .capture_key_down(cx.listener(Self::on_key_down))
             .on_modifiers_changed(cx.listener(Self::on_modifiers_changed))
+            .on_drop(cx.listener(|this, _: &LeftResize, _, cx| {
+                this.save_project_state(cx);
+            }))
             .when(client_decorated, |root| {
                 root.capture_any_mouse_down(|event: &MouseDownEvent, window, cx| {
                     let edge = resize_edge(event.position, window.viewport_size());

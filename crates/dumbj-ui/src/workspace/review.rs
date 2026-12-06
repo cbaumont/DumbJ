@@ -924,8 +924,8 @@ impl Workspace {
             );
         div()
             .track_focus(&self.review_focus)
-            .w(super::TOOL_WINDOW_WIDTH)
-            .flex_none()
+            .flex_1()
+            .min_w_0()
             .flex()
             .flex_col()
             .bg(theme::ui(cx, UiRole::PanelBackground))
@@ -943,8 +943,8 @@ impl Workspace {
         );
         div()
             .track_focus(&self.review_focus)
-            .w(super::TOOL_WINDOW_WIDTH)
-            .flex_none()
+            .flex_1()
+            .min_w_0()
             .flex()
             .flex_col()
             .bg(theme::ui(cx, UiRole::PanelBackground))

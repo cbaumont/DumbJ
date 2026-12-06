@@ -425,8 +425,8 @@ impl Workspace {
             .text_color(theme::ui(cx, UiRole::TextMuted))
             .child(Action::PullRequests.title());
         div()
-            .w(super::TOOL_WINDOW_WIDTH)
-            .flex_none()
+            .flex_1()
+            .min_w_0()
             .flex()
             .flex_col()
             .gap(px(6.))
