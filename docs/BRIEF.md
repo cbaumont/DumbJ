@@ -19,9 +19,9 @@ It is **not an IDE**. Leave these out entirely: build systems, run/debug configu
 5. **Read-mostly, never lose data.** Opening, navigating and reviewing never modify files on disk. Edits autosave like IDEA (on focus loss, tab switch and idle), can be undone, and are written atomically (temp file, fsync, rename). There is no local-history snapshot; undo and git are the safety net. A file changed on disk while it has unsaved edits gets a reload/merge prompt. Library jars, past revisions and diff base sides are always read-only.
 6. **Portable core, thin platform layer.** All OS-specific code sits behind small interfaces (file watching, clipboard, keychain, fonts, menus, packaging).
 
-## 3. Technology (recommended default — confirm or override in ARCHITECTURE.md)
+## 3. Technology
 
-The stack is decided: **Rust + GPUI, native desktop**. Before writing feature code, do a short, focused **validation spike** proving GPUI meets the criteria under **UI** below on Fedora. Record the result in the **Decisions** section of `docs/ARCHITECTURE.md`. Use these components:
+The stack is **Rust + GPUI, native desktop**, with these components:
 
 - **Language:** Rust (stable).
 - **Text model:** rope (`ropey` or equivalent) with incremental edits.
@@ -31,10 +31,8 @@ The stack is decided: **Rust + GPUI, native desktop**. Before writing feature co
 - **Text search:** ripgrep's libraries (`grep-searcher`, `ignore`) so `.gitignore` is respected.
 - **Git:** `gitoxide` (`gix`) where it supports the operation, falling back to the `git` CLI for anything it doesn't.
 - **UI: native, GPU-rendered, using GPUI** (Zed's UI framework, Apache-2.0, Linux + macOS). No web view, no Electron, no Tauri.
-  - **Validation spike must prove, on Fedora GNOME:** smooth scrolling of a 100k-line file; correct rendering with Wayland fractional scaling (125%/150%) and on X11; IME input (e.g. IBus) works; the keymap layer can capture double-Shift, two-stroke chords and every modifier combination macOS For All needs; and a popup plus a docked panel can be built to match IDEA's look.
   - **Pinning:** GPUI's API changes and it is published from the Zed repo, so pin it to a specific git revision (or crates.io version if one is available) and upgrade deliberately, never on the fly. Wrap GPUI in the `ui` crate only; no other crate may depend on it.
   - **Widgets:** build DumbJ's own small component library on top of GPUI (tree view, tabs, splitter, tool window, popup/list chooser, diff view, gutter). Zed's code and `gpui-component` can be used for reference. DumbJ is GPL-3.0-or-later, so small adapted pieces of Zed code (an algorithm, a function) are allowed, each with a header comment naming the source file and revision. Never vendor Zed crates (`editor`, `multi_buffer`, `language`, …) wholesale.
-  - **Plan B, only if the spike finds a real blocker:** Tauri 2 + CodeMirror 6, with the same Rust core crates unchanged. Stop and ask me before switching.
 - **Code-host integration:** GitHub REST/GraphQL first, then GitLab, behind a `ReviewProvider` trait. Store tokens in the OS keychain (libsecret on Linux, Keychain on macOS); never write them in plain text.
 - **Config:** human-editable TOML in `$XDG_CONFIG_HOME/dumbj/` (`~/Library/Application Support/dumbj/` on macOS), reloaded live.
 
@@ -172,15 +170,9 @@ The Linux default keymap is the **"macOS For All"** JetBrains keymap plugin:
 - Marketplace: https://plugins.jetbrains.com/plugin/13968-macos-for-all
 - Source (Apache-2.0): https://github.com/samvtran/jetbrains-macos-keybindings-for-all
 
-It takes IntelliJ's macOS keymap and rebinds it so it never uses the ⌘ key. Mostly ⌘ → Ctrl and ⌘+Alt → Ctrl+Alt. Tool windows are ⌘1…⌘0 → Alt+1…Alt+0. A few bindings move to avoid clashes (e.g. Find Next ⌘G → Ctrl+Alt+G, Find Previous ⌘⇧G → Alt+Shift+G). The macOS Emacs-style Control bindings (Ctrl+N/P/A/E…) are dropped in favour of the arrow keys and Home/End.
+It takes IntelliJ's macOS keymap and rebinds it so it never uses the ⌘ key. Mostly ⌘ → Ctrl and ⌘+Alt → Ctrl+Alt. Tool windows are ⌘1…⌘0 → Alt+1…Alt+0. A few bindings move to avoid clashes. The macOS Emacs-style Control bindings (Ctrl+N/P/A/E…) are dropped in favour of the arrow keys and Home/End.
 
-**Don't hand-transcribe shortcuts.** Do this:
-
-1. Vendor the plugin's keymap XML into `keymaps/macos-for-all.xml`, along with its licence and a NOTICE/attribution entry. Also vendor its parent keymap(s) from `JetBrains/intellij-community` (`platform/platform-resources/src/keymaps/`, e.g. `$default.xml` and the macOS keymap; also Apache-2.0). The plugin only defines what differs from its parent, so the parent is needed to get the full set.
-2. Write a loader that resolves `parent` inheritance and maps **IntelliJ action IDs → DumbJ action IDs** through one explicit table (`keymaps/action-id-map.toml`). Unmapped IntelliJ actions are ignored but listed in a debug report.
-3. Use the same loader for IntelliJ's own macOS keymap (the default on macOS) and for keymaps users import.
-4. Generate `docs/KEYMAP.md` from the resolved keymaps (action → Linux shortcut → macOS shortcut) and check it in. CI fails if the file is out of date.
-5. Add a test that checks a few known bindings so that regressions are caught: Search Everywhere = double Shift, Go to Declaration = Ctrl+B, Find Usages = Alt+F7, File Structure = Ctrl+F12, Project tool window = Alt+1, Find Next = Ctrl+Alt+G. **If the vendored XML disagrees with any of these, the XML is right.** Fix the test and tell me.
+Shortcuts are never transcribed by hand. The plugin's XML and its IntelliJ parent keymaps are vendored in `keymaps/` with their licences; a loader resolves `parent` inheritance and maps IntelliJ action IDs to DumbJ's through `keymaps/action-id-map.toml` (unmapped ones are ignored); the same loader reads IntelliJ's macOS keymap and imported keymaps; `docs/KEYMAP.md` is generated from the result and checked by a test. Where the vendored XML disagrees with this brief, the XML is right.
 
 ### 6.2 Actions that must exist and be bound (IntelliJ action IDs in brackets)
 
@@ -220,7 +212,6 @@ A stock Fedora GNOME takes some shortcuts before the app sees them (Ctrl+Alt+F1�
 - Crates/modules with clear boundaries, for example: `core-text` (rope, edits, undo), `syntax` (tree-sitter), `index` (tags/symbol/file index), `lsp`, `search`, `vcs`, `review` (provider trait + github + gitlab), `actions` (registry + keymap), `settings`, `platform` (OS abstractions), and `ui`.
 - `ui` depends on the others; nothing depends on `ui`. Core crates must be testable headless.
 - One job system for background work, with cancellation and priorities (the visible file comes first).
-- Write `docs/ARCHITECTURE.md` early and keep it short and current: the crate map, data flow, threading model, and a **Decisions** section with one dated entry (decision + why, 2–5 lines) per significant choice. No separate ADR folder.
 
 ### 8.1 Rust engineering standards
 
@@ -266,29 +257,20 @@ A stock Fedora GNOME takes some shortcuts before the app sees them (Ctrl+Alt+F1�
 - Make development builds fast: optimise dependencies at `opt-level = 1`, and document using the `mold` linker on Fedora.
 - CI caches with `Swatinem/rust-cache`.
 
-## 9. Delivery plan — work in milestones, stop for review after each
+## 9. Delivery plan
 
-Do one milestone at a time. At the end of each, give me: a summary, how to run it, what's tested, known gaps, and screenshots of the UI. **Wait for my go-ahead before starting the next one.**
+One milestone at a time, each ending with a review package (see `CLAUDE.md`).
 
-1. **M0 — GPUI validation and skeleton:** GPUI spike result recorded in ARCHITECTURE.md, repo layout, `CLAUDE.md` + `docs/FEATURES.md` + `docs/ARCHITECTURE.md` in place, Cargo workspace and CI per Section 8.1 (fmt, clippy, nextest, cargo-deny, build on Fedora), a window that opens a folder, file tree, tabs, a basic editor with tree-sitter highlighting for Java, Kotlin and one other language (e.g. YAML), Catppuccin Mocha theme, action registry + IntelliJ-XML keymap loader with macOS For All vendored and ~10 actions bound.
-2. **M1 — Dumb navigation for Java and Kotlin**, everything in Sections 4.3.1 and 5.1 except smart mode, delivered in two parts with a review stop after each:
-   - **M1a, the navigation core:** Kotlin grammar evaluation, the Gradle/Maven project model, tags index, Java and Kotlin scope resolution, import following and ranking, Go to Declaration, dumb Find/Show Usages, Search Everywhere, Go to File/Class/Symbol, File Structure, navigate back/forward, and the dumb-mode accuracy benchmark.
-   - **M1b, the rest:** Java↔Kotlin interop edge cases, implementations and overriding gutter icons, type and call hierarchy, library source jars, Find in Files, Recent Files/Locations, bookmarks, extend/shrink selection, folding, sticky lines, scope-aware highlighting, usage highlighting, and Tier 1 support files (5.2).
-3. **M2 — Git and local review:** gutter markers, blame/annotate, log, file history, the diff viewer with full (dumb) navigation inside diffs, local review mode with viewed tracking and local notes.
-4. **M3 — GitHub review:** auth, PR list, PR checkout, inline threads, pending reviews, suggestions, submit, viewed sync, checks. At this point DumbJ is a complete review tool without any language server.
-5. **M4 — Smart mode (LSP):** client, jdtls and kotlin-lsp presets with JDK/project auto-detection, exact Go to Declaration/Implementation/Type, Find/Show Usages, Quick Definition/Docs, hierarchies, inlay hints, semantic tokens, read-only diagnostics, exact/best-guess labelling, and the fallback to dumb results when the server is slow.
-6. **M5 — Polish and packaging**, in three parts with a review stop after each:
+1. **M0–M4 — done:** skeleton, dumb navigation for Java and Kotlin, git and local review, GitHub review, smart mode. What works is in `docs/FEATURES.md`.
+2. **M5 — Polish and packaging**, in three parts, each with its own review package:
    - **M5a, polish:** Find Action, keyboard-only and cancellation gaps, settings file reloaded live, Catppuccin Latte with system dark/light, user keymap file and keymap choice, GNOME clash fixes in the keymap, session restore and recent projects, bracket matching, Annotate commit popup, Select In, scrollbar marks, Copy Reference, change marker popup.
    - **M5b, editing:** move statement, block comments, bracket auto-close, EditorConfig, Replace in file, non-UTF-8 files, then multi-caret, occurrence selection, Clone Caret and column selection.
    - **M5c, performance and packaging:** benchmarks against the budgets, fuzzing, RPM for Fedora, and a macOS build that compiles and runs in CI (no polish needed yet).
    - **Dropped (owner, 2026-12-06):** settings UI, keymap editor, Flatpak, Catppuccin Frappé and Macchiato, GNOME conflict dialog, Structure, Bookmarks and Problems tool windows, navigation bar, whitespace rendering, right margin, rainbow brackets, distraction-free mode, mouse hover popups, Highlight Usages in File, Last Edit Location, Parameter Info, Jump to Source, Git branches pane, unified diff, collapsing unchanged diff regions.
-7. **M6 — Tier 2 languages:** resolvers and LSP presets for the Tier 2 languages (Section 5.3), in an order to be agreed.
-8. **Later:** GitLab, more keymaps, AppImage/.deb, macOS polish and signing, editor splits, Go to Test, indent guides, soft wrap, Switcher, Replace in Files.
+3. **M6 — Tier 2 languages:** resolvers and LSP presets for the Tier 2 languages (Section 5.3), in an order to be agreed.
+4. **Later:** GitLab, more keymaps, AppImage/.deb, macOS polish and signing, editor splits, Go to Test, indent guides, soft wrap, Switcher, Replace in Files.
 
 ## 10. How to work
 
 - If something in this brief is ambiguous or seems wrong, list your assumptions at the start of the milestone and continue. Stop and ask only for decisions that would be expensive to reverse (stack, storage format, public config format).
 - Write tests alongside features: unit tests for the core crates, golden tests for tree-sitter queries, integration tests against fixture git repos, and a mock GitHub server for the review flow.
-- Keep `docs/FEATURES.md` as a terse checklist: one line per feature from Section 4, with a status (`[x]` done, `[~]` partial, `[ ]` not started) and at most a few words of note. No prose.
-- **Docs to maintain by hand: only this brief, `CLAUDE.md`, `docs/ARCHITECTURE.md` and `docs/FEATURES.md`, each fact in one of them.** Scope and the plan live here, edited in place; design choices in the Decisions; what works in FEATURES.md; how to work in `CLAUDE.md`. Reasons for a scope change go in the commit message. FEATURES.md and ARCHITECTURE.md are brought up to date at each milestone end, not in every feature commit. `docs/KEYMAP.md` and `THIRD_PARTY_LICENSES` are generated. Don't create a CHANGELOG (git history and the milestone summaries cover it until the first release) or any other docs unless I ask.
-- Prefer fewer, well-finished features over many half-working ones. A navigation action that is sometimes wrong is worse than one that is missing.
