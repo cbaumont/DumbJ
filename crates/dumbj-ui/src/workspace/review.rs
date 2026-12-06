@@ -578,6 +578,7 @@ impl Workspace {
             old_path: change.old_path.as_ref().map(|path| workdir.join(path)),
             base: review.base.clone(),
             head: review.spec.head.clone(),
+            deleted: change.status == FileStatus::Deleted,
         };
         self.show_diff(sides, window, cx);
         self.offer_line_actions(cx);

@@ -307,6 +307,14 @@ impl EditorView {
         Self::open_source(path, Some((repository, revision)), cx)
     }
 
+    pub(crate) fn deleted(path: PathBuf, cx: &mut Context<Self>) -> Self {
+        let mut editor = Self::open_source(path, None, cx);
+        editor.load_cancel.store(true, Ordering::Relaxed);
+        editor.load = Task::ready(());
+        editor.state = LoadState::Ready;
+        editor
+    }
+
     pub(crate) fn scratch(name: &str, cx: &mut Context<Self>) -> Self {
         let mut editor = Self::open_source(PathBuf::from(name), None, cx);
         editor.load_cancel.store(true, Ordering::Relaxed);

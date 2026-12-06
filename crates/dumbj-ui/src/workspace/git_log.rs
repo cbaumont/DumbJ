@@ -4,7 +4,7 @@ use std::sync::atomic::AtomicBool;
 use dumbj_actions::Action;
 use dumbj_settings::UiRole;
 use dumbj_vcs::graph::{self, GraphRow};
-use dumbj_vcs::{Change, Commit, LogOptions, Repository};
+use dumbj_vcs::{Change, Commit, FileStatus, LogOptions, Repository};
 use gpui::{
     AppContext, Context, Div, IntoElement, MouseButton, ScrollStrategy, Task,
     UniformListScrollHandle, Window, div, prelude::*, px, uniform_list,
@@ -383,6 +383,7 @@ impl Workspace {
             old_path: change.old_path.as_ref().map(|path| workdir.join(path)),
             base,
             head: Some(short(&commit.id)),
+            deleted: change.status == FileStatus::Deleted,
         };
         self.show_diff(sides, window, cx);
     }

@@ -80,6 +80,7 @@ pub(super) struct DiffSides {
     pub(super) old_path: Option<PathBuf>,
     pub(super) base: String,
     pub(super) head: Option<String>,
+    pub(super) deleted: bool,
 }
 
 impl DiffSides {
@@ -89,6 +90,7 @@ impl DiffSides {
             old_path: None,
             base: "HEAD".to_owned(),
             head: None,
+            deleted: false,
         }
     }
 }
@@ -277,6 +279,7 @@ impl Workspace {
             old_path,
             base,
             head,
+            deleted,
         } = sides;
         let right = match &head {
             Some(head) => {
@@ -289,6 +292,7 @@ impl Workspace {
                 self.subscribe_revision_editor(&right, window, cx);
                 right
             }
+            None if deleted => cx.new(|cx| EditorView::deleted(path.clone(), cx)),
             None => self.editor_for(&path, window, cx),
         };
         let left = cx.new(|cx| {
