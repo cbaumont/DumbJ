@@ -260,3 +260,6 @@ Go to Declaration, Implementation and Super Method, Quick Definition's target an
 
 ### 2026-12-05: Saves re-index only the saved files
 A save re-indexes the saved files into a new snapshot instead of rerunning the walk, and a walk reuses the previous snapshot's facts instead of reloading the cache; this supersedes "Index refresh reruns the cached indexer". Why: every save and every return to the window loaded the whole cache and stat-ed every file, about 110 ms of background work on a 5,000-file project; a save now costs about 35 ms and a walk about 50 ms. The indexer owns its last snapshot, so a result the workspace drops (a newer refresh replaced it) cannot leave the stamps and facts out of step. A saved file the index does not yet list waits for the next walk, which knows what is ignored.
+
+### 2026-12-06: The remaining editing basics join M5
+Multi-caret, occurrence selection, column selection, move statement, block comments, bracket auto-close, EditorConfig and encodings are part of M5 (BRIEF §9). Why: BRIEF §4 asks for them but no milestone scheduled them, and the owner chose M5 over a separate milestone.
