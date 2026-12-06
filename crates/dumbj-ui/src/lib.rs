@@ -7,6 +7,7 @@ mod keys;
 mod line_edit;
 mod text_input;
 mod theme;
+mod tooltip;
 mod tree_model;
 mod workspace;
 

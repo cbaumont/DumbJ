@@ -16,6 +16,7 @@ use crate::file_tree::{FileTree, OpenFile};
 use crate::keys::{modifiers_from_gpui, stroke_from_gpui};
 use crate::text_input::{TextChanged, TextInput};
 use crate::theme;
+use crate::tooltip::Tooltip;
 
 fn file_name(path: &Path) -> String {
     path.file_name()
@@ -1248,6 +1249,16 @@ impl Workspace {
 
     fn render_stripe(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let button = |id: &'static str, icon: &'static str, tool: LeftTool| {
+            let action = match tool {
+                LeftTool::Project => Action::ActivateProjectToolWindow,
+                LeftTool::Review => Action::ActivateReviewToolWindow,
+                LeftTool::Pulls => Action::PullRequests,
+            };
+            let title = match tool {
+                LeftTool::Project => "Project",
+                LeftTool::Review => "Review",
+                LeftTool::Pulls => "Pull Requests",
+            };
             let active = self.project_window == ToolWindowState::Visible && self.left_tool == tool;
             let icon_role = if active {
                 UiRole::Text
@@ -1271,14 +1282,10 @@ impl Workspace {
                         this.focus_fallback(window, cx);
                         cx.notify();
                     } else {
-                        let action = match tool {
-                            LeftTool::Project => Action::ActivateProjectToolWindow,
-                            LeftTool::Review => Action::ActivateReviewToolWindow,
-                            LeftTool::Pulls => Action::PullRequests,
-                        };
                         this.perform(action, window, cx);
                     }
                 }))
+                .tooltip(Tooltip::view(title, self.shortcut(action)))
                 .child(
                     svg()
                         .path(icon)
