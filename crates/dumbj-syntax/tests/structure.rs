@@ -237,25 +237,28 @@ fn declared_types_keep_their_first_type_argument() {
 }
 
 #[test]
-fn method_stops_are_declaration_names() {
-    let source =
-        "class A {\n  int f;\n  A() {}\n  void m() { Runnable r = () -> {}; }\n  class B {}\n}\n";
-    let (buffer, facts) = facts_of(Language::Java, source);
-    let names: Vec<String> = facts
-        .method_stops()
-        .into_iter()
-        .map(|offset| buffer.text(buffer.word_range_at(offset).unwrap()).unwrap())
-        .collect();
-    assert_eq!(names, ["A", "f", "A", "m", "B"]);
-
-    let (buffer, facts) = facts_of(
-        Language::Kotlin,
-        "class K(val x: Int) {\n  val y = 1\n  fun go() {}\n}\nval top = 2\nfun f() {}\n",
+fn method_stops_are_declaration_names_including_anonymous_object_members() {
+    let names = |language, source: &str| -> Vec<String> {
+        let buffer = Buffer::new(source);
+        let tree = parse(language, &buffer, || false).unwrap().unwrap();
+        tree.method_stops(&buffer)
+            .into_iter()
+            .map(|offset| buffer.text(buffer.word_range_at(offset).unwrap()).unwrap())
+            .collect()
+    };
+    assert_eq!(
+        names(
+            Language::Java,
+            "class A {\n  int f;\n  A() {}\n  void m() {\n    int local = 1;\n    Runnable r = new Runnable() { public void run() {} };\n  }\n  class B {}\n}\n",
+        ),
+        ["A", "f", "A", "m", "run", "B"]
     );
-    let names: Vec<String> = facts
-        .method_stops()
-        .into_iter()
-        .map(|offset| buffer.text(buffer.word_range_at(offset).unwrap()).unwrap())
-        .collect();
-    assert_eq!(names, ["K", "x", "y", "go", "top", "f"]);
+    assert_eq!(
+        names(
+            Language::Kotlin,
+            "class K(val x: Int) {\n  val y = 1\n  fun go() {\n    val local = 2\n  }\n}\nval top = 2\nfun f(): Any =\n  object : Any() {\n    val inner = 3\n    override fun toString() = \"\"\n  }\n",
+        ),
+        ["K", "x", "y", "go", "top", "f", "inner", "toString"]
+    );
+    assert_eq!(names(Language::Markdown, "# Title\n"), Vec::<String>::new());
 }

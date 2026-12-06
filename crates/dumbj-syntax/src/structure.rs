@@ -207,20 +207,6 @@ impl FileFacts {
         names.reverse();
         names.join(".")
     }
-
-    /// Where Next / Previous Method stop: the names of all declarations, in order.
-    #[must_use]
-    pub fn method_stops(&self) -> Vec<ByteOffset> {
-        let mut stops: Vec<ByteOffset> = self
-            .symbols
-            .iter()
-            .filter(|symbol| !symbol.kind.is_document())
-            .map(|symbol| symbol.name_range.start)
-            .collect();
-        stops.sort_unstable();
-        stops.dedup();
-        stops
-    }
 }
 
 pub(crate) struct Source<'a> {
@@ -347,6 +333,52 @@ impl Collector<'_> {
 }
 
 impl SyntaxTree {
+    /// Where Next / Previous Method stop: the names of all declarations, members of
+    /// anonymous objects included, in order. `buffer` must hold the text this tree was
+    /// parsed from.
+    #[must_use]
+    pub fn method_stops(&self, buffer: &Buffer) -> Vec<ByteOffset> {
+        let collect = match self.language() {
+            Language::Java => crate::java::collect,
+            Language::Kotlin => crate::kotlin::collect,
+            _ => return Vec::new(),
+        };
+        let mut collector = Collector {
+            source: Source { buffer },
+            facts: FileFacts::default(),
+        };
+        let mut cursor = self.tree().root_node().walk();
+        collect(&mut collector, cursor.node(), None);
+        loop {
+            let node = cursor.node();
+            if matches!(node.kind(), "object_literal" | "object_creation_expression") {
+                let mut children = node.walk();
+                let body = node
+                    .named_children(&mut children)
+                    .find(|child| child.kind() == "class_body");
+                if let Some(body) = body {
+                    collect(&mut collector, body, None);
+                }
+            }
+            if cursor.goto_first_child() {
+                continue;
+            }
+            while !cursor.goto_next_sibling() {
+                if !cursor.goto_parent() {
+                    let mut stops: Vec<ByteOffset> = collector
+                        .facts
+                        .symbols
+                        .iter()
+                        .map(|symbol| symbol.name_range.start)
+                        .collect();
+                    stops.sort_unstable();
+                    stops.dedup();
+                    return stops;
+                }
+            }
+        }
+    }
+
     /// `buffer` must hold the text this tree was parsed from. Declarations inside function
     /// bodies are left out. Syntax errors are tolerated: whatever still parses is reported.
     #[must_use]

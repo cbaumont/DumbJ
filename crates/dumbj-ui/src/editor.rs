@@ -729,7 +729,7 @@ impl EditorView {
         else {
             return;
         };
-        let stops = tree.facts(buffer).method_stops();
+        let stops = tree.method_stops(buffer);
         let caret = self.model.caret();
         let target = if forward {
             stops.into_iter().find(|stop| *stop > caret)
