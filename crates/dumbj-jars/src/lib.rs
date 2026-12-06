@@ -628,22 +628,6 @@ mod tests {
         assert!(version_key("1.10.0") > version_key("1.9.3"));
         assert!(version_key("2.0") > version_key("1.99"));
         assert!(version_key("3.2.1") > version_key("3.2.0"));
-        assert_eq!(
-            version_key("1.0-rc1"),
-            [
-                (1, String::new()),
-                (0, String::new()),
-                (0, "rc1".to_owned())
-            ]
-        );
-    }
-
-    #[test]
-    fn a_member_is_looked_up_in_its_own_class() {
-        let source = "package p\nclass First {\n    fun read() {}\n}\nclass Second {\n    fun read() {}\n}\n";
-        let offset = locate(source, Language::Kotlin, "Second", Some("read"))
-            .best()
-            .get();
-        assert_eq!(offset, source.rfind("read").unwrap_or_default());
+        assert!(version_key("1.0-rc2") > version_key("1.0-rc1"));
     }
 }

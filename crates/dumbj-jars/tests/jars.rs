@@ -170,6 +170,14 @@ fn locates_classes_members_and_getters() {
         None,
         "only `best` falls back to the class"
     );
+    let two =
+        "package p\nclass First {\n    fun read() {}\n}\nclass Second {\n    fun read() {}\n}\n";
+    let second = locate(two, Language::Kotlin, "Second", Some("read")).best();
+    assert_eq!(
+        second.get(),
+        two.rfind("read").unwrap(),
+        "a member is looked up in its own class"
+    );
 }
 
 #[test]
