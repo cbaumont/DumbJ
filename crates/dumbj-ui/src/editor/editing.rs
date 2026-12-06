@@ -28,6 +28,8 @@ pub(crate) enum EditorEvent {
     Edited(Vec<LineChange>),
     StatusChanged,
     Synced,
+    /// An edit was refused because editing is off.
+    EditingOff,
 }
 
 fn utf16_len(text: &str) -> usize {
@@ -64,7 +66,7 @@ impl EditorView {
         if !is_edit {
             return false;
         }
-        if self.read_only || !self.is_ready() {
+        if !self.may_edit(cx) {
             return true;
         }
         self.marked = None;
@@ -101,6 +103,17 @@ impl EditorView {
             _ => Vec::new(),
         };
         self.edited(&edits, cx);
+        true
+    }
+
+    pub(super) fn may_edit(&mut self, cx: &mut Context<Self>) -> bool {
+        if self.read_only || !self.is_ready() {
+            return false;
+        }
+        if self.editing.as_ref().is_some_and(|switch| !switch.is_on()) {
+            cx.emit(EditorEvent::EditingOff);
+            return false;
+        }
         true
     }
 
@@ -388,7 +401,7 @@ impl EntityInputHandler for EditorView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self.read_only || !self.is_ready() {
+        if !self.may_edit(cx) {
             return;
         }
         let range = range_utf16
@@ -411,7 +424,7 @@ impl EntityInputHandler for EditorView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self.read_only || !self.is_ready() {
+        if !self.may_edit(cx) {
             return;
         }
         let range = range_utf16

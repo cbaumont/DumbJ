@@ -10,7 +10,9 @@ use gpui::{
     WindowDecorations, WindowOptions, div, prelude::*, px, size, svg,
 };
 
-use crate::editor::{ContextMenuRequested, EditorView, GutterIconClicked, MousePressed};
+use crate::editor::{
+    ContextMenuRequested, EditingSwitch, EditorView, GutterIconClicked, MousePressed,
+};
 use crate::editor_model::parse_line_column;
 use crate::file_tree::{FileTree, OpenFile};
 use crate::keys::{modifiers_from_gpui, stroke_from_gpui};
@@ -98,6 +100,7 @@ const TOOL_WINDOW_WIDTH: Pixels = px(280.);
 const MIN_TOOL_WINDOW_WIDTH: Pixels = px(160.);
 const MIN_EDITOR_WIDTH: Pixels = px(200.);
 const TAB_BAR_HEIGHT: Pixels = px(36.);
+const GIT_FILTER_HINT: &str = "Filter: text  author:  path:  branch:  since:  until:";
 const STATUS_BAR_HEIGHT: Pixels = px(26.);
 const RESIZE_BORDER: Pixels = px(6.);
 
@@ -253,6 +256,7 @@ pub(crate) struct Workspace {
     usages_cancel: std::sync::Arc<std::sync::atomic::AtomicBool>,
     pending_focus: Option<PendingFocus>,
     status_message: Option<String>,
+    editing: EditingSwitch,
     subscriptions: Vec<Subscription>,
 }
 
@@ -416,13 +420,12 @@ impl Workspace {
             hierarchy_window: None,
             git_window: None,
             git_focus: cx.focus_handle(),
-            git_filter: cx.new(|cx| {
-                TextInput::new("Filter: text  author:  path:  branch:  since:  until:", cx)
-            }),
+            git_filter: cx.new(|cx| TextInput::new(GIT_FILTER_HINT, cx)),
             hierarchy_window_focus: cx.focus_handle(),
             usages_cancel: std::sync::Arc::default(),
             pending_focus: None,
             status_message: None,
+            editing: EditingSwitch::default(),
             subscriptions: [
                 on_find_changed,
                 on_search_changed,
@@ -585,7 +588,12 @@ impl Workspace {
         {
             return tab.editor.clone();
         }
-        let editor = cx.new(|cx| EditorView::open(path.to_path_buf(), cx));
+        let editing = self.editing.clone();
+        let editor = cx.new(|cx| {
+            let mut editor = EditorView::open(path.to_path_buf(), cx);
+            editor.follow_editing(editing);
+            editor
+        });
         self.subscriptions.push(cx.subscribe_in(
             &editor,
             window,
@@ -772,7 +780,7 @@ impl Workspace {
             || self.vcs_popup_open();
         let popup_open = other_popup || self.search.is_some();
         match action {
-            Action::OpenFolder | Action::ShowMainMenu => !popup_open,
+            Action::OpenFolder | Action::ShowMainMenu | Action::ToggleEditing => !popup_open,
             Action::ShowContextMenu => {
                 !popup_open && self.focus_area(window, cx) == FocusArea::Editor
             }
@@ -903,6 +911,7 @@ impl Workspace {
                 self.open_search(SearchMode::Recent(RecentKind::Locations), window, cx);
             }
             Action::ToggleSmartMode => self.toggle_smart_mode(cx),
+            Action::ToggleEditing => self.toggle_editing(cx),
             Action::FindUsages => self.find_usages(false, cx),
             Action::ShowUsages => self.find_usages(true, cx),
             Action::ActivateFindToolWindow => self.toggle_find_window(window, cx),
@@ -1681,7 +1690,15 @@ impl Workspace {
             .text_color(theme::ui(cx, UiRole::TextMuted))
             .text_size(px(12.))
             .child(div().truncate().child(breadcrumb))
-            .child(div().flex().flex_none().gap(px(18.)).children(right))
+            .child(
+                div()
+                    .flex()
+                    .flex_none()
+                    .items_center()
+                    .gap(px(18.))
+                    .children(right)
+                    .child(self.render_editing_button(cx)),
+            )
     }
 
     fn render_goto_line_popup(&self, cx: &mut Context<Self>) -> impl IntoElement {

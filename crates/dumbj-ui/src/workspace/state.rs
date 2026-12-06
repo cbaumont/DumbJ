@@ -29,6 +29,7 @@ fn forget_missing_files(state: &mut ProjectState) {
 impl Workspace {
     pub(super) fn load_project_state(&mut self, root: PathBuf, cx: &mut Context<Self>) {
         self.state = ProjectState::default();
+        self.editing.set(false);
         self.state_dir = None;
         cx.spawn(async move |this, cx| {
             let loaded = cx
@@ -70,6 +71,7 @@ impl Workspace {
                 self.state.bookmarks.push(bookmark);
             }
         }
+        self.editing.set(self.state.editing);
         self.refresh_bookmark_marks(cx);
         self.save_project_state(cx);
         self.smart_state_loaded(cx);

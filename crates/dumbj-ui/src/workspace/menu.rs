@@ -26,6 +26,8 @@ const FILE: Entries = &[
 ];
 
 const EDIT: Entries = &[
+    Some(Action::ToggleEditing),
+    None,
     Some(Action::Undo),
     Some(Action::Redo),
     None,

@@ -62,6 +62,9 @@ pub struct ProjectState {
     pub review: Option<Review>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub smart_off: bool,
+    /// Editing is off unless the user turns it on: DumbJ is for reading and reviewing.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub editing: bool,
     /// Width of the left tool windows in logical pixels.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub left_width: Option<u16>,
@@ -427,6 +430,20 @@ mod tests {
         assert_eq!(ProjectState::load(&dir).unwrap(), state);
         std::fs::write(dir.join(STATE_FILE), "recent_files = [\"a\"]\n").unwrap();
         assert_eq!(ProjectState::load(&dir).unwrap().review, None);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn editing_is_off_unless_turned_on() {
+        let dir = temp_dir("editing");
+        std::fs::write(dir.join(STATE_FILE), "recent_files = [\"a\"]\n").unwrap();
+        assert!(!ProjectState::load(&dir).unwrap().editing);
+        let state = ProjectState {
+            editing: true,
+            ..ProjectState::default()
+        };
+        state.save(&dir).unwrap();
+        assert!(ProjectState::load(&dir).unwrap().editing);
         std::fs::remove_dir_all(&dir).unwrap();
     }
 

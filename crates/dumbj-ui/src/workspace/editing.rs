@@ -1,12 +1,14 @@
 use std::time::Duration;
 
+use dumbj_actions::Action;
 use dumbj_settings::UiRole;
-use gpui::{Context, Entity, IntoElement, Window, div, prelude::*, px};
+use gpui::{Context, Entity, IntoElement, Window, div, prelude::*, px, svg};
 
 use super::Workspace;
 use super::navigation::IndexJob;
 use crate::editor::{EditorEvent, EditorView};
 use crate::theme;
+use crate::tooltip::Tooltip;
 
 /// Saves that follow each other closely (a tab switch that saves two files) refresh the
 /// index once.
@@ -42,6 +44,13 @@ impl Workspace {
                 }
             }
             EditorEvent::StatusChanged => cx.notify(),
+            EditorEvent::EditingOff => {
+                self.status_message = Some(match self.shortcut(Action::ToggleEditing) {
+                    Some(shortcut) => format!("Editing is off; press {shortcut} to turn it on"),
+                    None => "Editing is off; click Read-only to turn it on".to_owned(),
+                });
+                cx.notify();
+            }
             EditorEvent::Synced => {
                 self.upkeep.saved.push(editor.read(cx).path().to_path_buf());
                 self.schedule_index_refresh(cx);
@@ -66,6 +75,61 @@ impl Workspace {
                 }
             });
         }));
+    }
+
+    pub(super) fn toggle_editing(&mut self, cx: &mut Context<Self>) {
+        let on = !self.state.editing;
+        if !on {
+            self.save_all(cx);
+        }
+        self.state.editing = on;
+        self.editing.set(on);
+        self.save_project_state(cx);
+        self.status_message = Some(
+            if on {
+                "Editing is on for this project"
+            } else {
+                "Editing is off for this project"
+            }
+            .to_owned(),
+        );
+        cx.notify();
+    }
+
+    pub(super) fn render_editing_button(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let on = self.state.editing;
+        let (icon, label, role) = if on {
+            ("icons/pencil.svg", "Editing", UiRole::Warning)
+        } else {
+            ("icons/lock.svg", "Read-only", UiRole::Text)
+        };
+        let title = if on {
+            "Turn editing off"
+        } else {
+            "Turn editing on"
+        };
+        div()
+            .id("editing-toggle")
+            .flex()
+            .items_center()
+            .gap(px(5.))
+            .h(px(20.))
+            .px(px(8.))
+            .rounded(px(4.))
+            .border_1()
+            .border_color(theme::ui(cx, if on { role } else { UiRole::Border }))
+            .text_color(theme::ui(cx, role))
+            .cursor_pointer()
+            .hover(|style| style.bg(theme::ui(cx, UiRole::Hover)))
+            .on_click(cx.listener(|this, _, _, cx| this.toggle_editing(cx)))
+            .tooltip(Tooltip::view(title, self.shortcut(Action::ToggleEditing)))
+            .child(
+                svg()
+                    .path(icon)
+                    .size(px(12.))
+                    .text_color(theme::ui(cx, role)),
+            )
+            .child(label)
     }
 
     pub(super) fn save_all(&mut self, cx: &mut Context<Self>) {

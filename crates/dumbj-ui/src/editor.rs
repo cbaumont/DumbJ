@@ -1,5 +1,7 @@
+use std::cell::Cell;
 use std::ops::Range;
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
@@ -268,6 +270,7 @@ pub(crate) struct EditorView {
     annotations: Option<Arc<Vec<String>>>,
     annotation_width: usize,
     read_only: bool,
+    editing: Option<EditingSwitch>,
     scratch: bool,
     stamp: Option<FileStamp>,
     conflict: Option<FileStamp>,
@@ -277,6 +280,20 @@ pub(crate) struct EditorView {
     reparse_cancel: Arc<AtomicBool>,
     load_cancel: Arc<AtomicBool>,
     load: Task<()>,
+}
+
+/// The workspace's Toggle Editing switch, shared by the editors of its files.
+#[derive(Clone, Default)]
+pub(crate) struct EditingSwitch(Rc<Cell<bool>>);
+
+impl EditingSwitch {
+    pub(crate) fn is_on(&self) -> bool {
+        self.0.get()
+    }
+
+    pub(crate) fn set(&self, on: bool) {
+        self.0.set(on);
+    }
 }
 
 impl EventEmitter<EditorEvent> for EditorView {}
@@ -348,6 +365,10 @@ impl EditorView {
 
     pub(crate) fn set_read_only(&mut self, read_only: bool) {
         self.read_only = read_only;
+    }
+
+    pub(crate) fn follow_editing(&mut self, switch: EditingSwitch) {
+        self.editing = Some(switch);
     }
 
     fn is_ready(&self) -> bool {
@@ -441,6 +462,7 @@ impl EditorView {
             annotations: None,
             annotation_width: 0,
             read_only: true,
+            editing: None,
             scratch: false,
             stamp: None,
             conflict: None,
@@ -625,7 +647,7 @@ impl EditorView {
             Action::NextChange => self.go_to_change(true, cx),
             Action::PreviousChange => self.go_to_change(false, cx),
             Action::RollbackChangedLines => {
-                if !self.read_only {
+                if self.may_edit(cx) {
                     self.rollback_change(cx);
                 }
             }

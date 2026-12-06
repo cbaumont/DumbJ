@@ -145,6 +145,7 @@ pub enum Action {
     CopyPermalink,
     PruneReviewRefs,
     ToggleSmartMode,
+    ToggleEditing,
     ActivateGitToolWindow,
     ShowFileHistory,
     ShowHistoryForSelection,
@@ -917,6 +918,12 @@ const REGISTRY: &[ActionInfo] = &[
         Action::ToggleSmartMode,
         "smart.toggle",
         "Toggle Smart Mode",
+        Scope::Window,
+    ),
+    info(
+        Action::ToggleEditing,
+        "editor.toggle-editing",
+        "Toggle Editing",
         Scope::Window,
     ),
     info(
