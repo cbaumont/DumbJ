@@ -60,6 +60,11 @@ impl Buffer {
     }
 
     #[must_use]
+    pub fn same_text(&self, other: &Self) -> bool {
+        self.rope.len_bytes() == other.rope.len_bytes() && self.rope == other.rope
+    }
+
+    #[must_use]
     pub fn is_empty(&self) -> bool {
         self.rope.len_bytes() == 0
     }

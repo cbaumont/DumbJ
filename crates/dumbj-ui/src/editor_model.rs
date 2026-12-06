@@ -28,6 +28,9 @@ pub(crate) struct EditorModel {
     extended: Vec<(ByteRange, ByteRange)>,
     pub(crate) folds: Folds,
     history: History,
+    /// The text at the last save; typing and then deleting it again is no change.
+    saved_text: Buffer,
+    same_as_saved: bool,
     format: Format,
 }
 
@@ -98,6 +101,8 @@ fn closes(open: char, close: char) -> bool {
 impl EditorModel {
     pub(crate) fn new(buffer: Buffer) -> Self {
         Self {
+            saved_text: buffer.clone(),
+            same_as_saved: true,
             buffer,
             ..Self::default()
         }
@@ -221,11 +226,13 @@ impl EditorModel {
     }
 
     pub(crate) fn is_modified(&self) -> bool {
-        self.history.is_modified()
+        self.history.is_modified() && !self.same_as_saved
     }
 
     pub(crate) fn mark_saved(&mut self) {
         self.history.mark_saved();
+        self.saved_text = self.buffer.clone();
+        self.same_as_saved = true;
     }
 
     pub(crate) fn seal_history(&mut self) {
@@ -240,8 +247,7 @@ impl EditorModel {
             EditKind::Other,
             caret..caret,
         );
-        self.history.seal();
-        self.history.mark_saved();
+        self.mark_saved();
         edits
     }
 
@@ -260,6 +266,7 @@ impl EditorModel {
         );
         self.goal_column = None;
         self.extended.clear();
+        self.same_as_saved = self.buffer.same_text(&self.saved_text);
     }
 
     fn restore(&mut self, carets: Carets) {
@@ -1607,6 +1614,22 @@ mod tests {
         assert_eq!(render(&model), "xab c|");
         model.mark_saved();
         assert!(!model.is_modified());
+    }
+
+    #[test]
+    fn deleting_what_was_typed_is_no_change() {
+        let mut model = marked("x|");
+        model.insert("a");
+        model.insert("b");
+        assert!(model.is_modified());
+        model.backspace();
+        model.backspace();
+        assert!(!model.is_modified());
+        model.insert("c");
+        assert!(model.is_modified());
+        model.mark_saved();
+        model.backspace();
+        assert!(model.is_modified(), "compared with the last save");
     }
 
     #[test]
