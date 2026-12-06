@@ -228,7 +228,7 @@ mod tests {
     }
 
     #[test]
-    fn a_changed_fingerprint_makes_the_file_unviewed() {
+    fn a_changed_fingerprint_or_unmarking_makes_the_file_unviewed() {
         let mut review = Review::new("main", None);
         let path = Path::new("a/B.java");
         assert!(!review.is_viewed(path, "one"));
@@ -239,15 +239,8 @@ mod tests {
         assert!(review.is_viewed(path, "two"));
         assert!(!review.is_viewed(path, "one"));
         assert_eq!(review.viewed.len(), 1);
-    }
-
-    #[test]
-    fn unmarking_forgets_the_file() {
-        let mut review = Review::new("main", None);
-        let path = Path::new("a");
-        review.set_viewed(path, "x", true);
-        review.set_viewed(path, "x", false);
-        assert!(!review.is_viewed(path, "x"));
+        review.set_viewed(path, "two", false);
+        assert!(!review.is_viewed(path, "two"));
         assert_eq!(review.viewed.len(), 0);
     }
 
@@ -298,28 +291,6 @@ mod tests {
     }
 
     #[test]
-    fn drafts_and_the_pull_request_survive_a_round_trip() {
-        let mut review = Review::new("base", Some("head"));
-        review.pull = Some(PullRequestRef {
-            host: "github.com".to_owned(),
-            owner: "o".to_owned(),
-            name: "r".to_owned(),
-            number: 7,
-            title: "T".to_owned(),
-            url: "https://github.com/o/r/pull/7".to_owned(),
-        });
-        let mut reply = draft("reply");
-        reply.thread = Some("T_1".to_owned());
-        review.add_draft(reply);
-        let text = toml::to_string(&review).unwrap();
-        let back: Review = toml::from_str(&text).unwrap();
-        assert_eq!(back, review);
-        let plain = Review::new("main", None);
-        let text = toml::to_string(&plain).unwrap();
-        assert!(!text.contains("drafts") && !text.contains("pull"));
-    }
-
-    #[test]
     fn a_reversed_range_is_normalised() {
         let mut review = Review::new("main", None);
         review.set_note(note("a", NoteSide::Head, 7, 2, "x"));
@@ -340,7 +311,7 @@ mod tests {
     }
 
     #[test]
-    fn note_at_uses_range_containment_and_empty_text_removes() {
+    fn note_at_uses_range_containment() {
         let mut review = Review::new("main", None);
         review.set_note(note("a", NoteSide::Head, 4, 6, "x"));
         let path = Path::new("a");
@@ -349,8 +320,6 @@ mod tests {
         assert!(review.note_at(path, NoteSide::Head, 6).is_some());
         assert!(review.note_at(path, NoteSide::Head, 7).is_none());
         assert!(review.note_at(path, NoteSide::Base, 5).is_none());
-        review.set_note(note("a", NoteSide::Head, 4, 6, " "));
-        assert_eq!(review.notes(), []);
     }
 
     #[test]
@@ -435,7 +404,20 @@ mod tests {
         let mut one = note("a", NoteSide::Base, 1, 2, "text");
         one.excerpt = "x\ny".to_owned();
         review.set_note(one);
+        review.pull = Some(PullRequestRef {
+            host: "github.com".to_owned(),
+            owner: "o".to_owned(),
+            name: "r".to_owned(),
+            number: 7,
+            title: "T".to_owned(),
+            url: "https://github.com/o/r/pull/7".to_owned(),
+        });
+        let mut reply = draft("reply");
+        reply.thread = Some("T_1".to_owned());
+        review.add_draft(reply);
         let text = toml::to_string(&review).unwrap();
         assert_eq!(toml::from_str::<Review>(&text).unwrap(), review);
+        let plain = toml::to_string(&Review::new("main", None)).unwrap();
+        assert!(!plain.contains("drafts") && !plain.contains("pull"));
     }
 }

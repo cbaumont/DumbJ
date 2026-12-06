@@ -414,43 +414,23 @@ mod tests {
         state.record_location(location("/p/A.java", 12));
         state.toggle_bookmark(Path::new("/p/A.java"), 12, "int x;");
         state.toggle_bookmark_with_mnemonic(Path::new("/p/B.kt"), 4, '3', "");
+        let mut review = Review::new("main", None);
+        review.set_viewed(Path::new("a"), "f1", true);
+        state.review = Some(review);
+        state.editing = true;
         state.save(&dir.join("nested")).unwrap();
         assert_eq!(ProjectState::load(&dir.join("nested")).unwrap(), state);
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]
-    fn a_review_round_trips_and_old_files_without_one_still_load() {
-        let dir = temp_dir("review");
-        let mut state = ProjectState::default();
-        let mut review = Review::new("main", None);
-        review.set_viewed(Path::new("a"), "f1", true);
-        state.review = Some(review);
-        state.save(&dir).unwrap();
-        assert_eq!(ProjectState::load(&dir).unwrap(), state);
-        std::fs::write(dir.join(STATE_FILE), "recent_files = [\"a\"]\n").unwrap();
-        assert_eq!(ProjectState::load(&dir).unwrap().review, None);
-        std::fs::remove_dir_all(&dir).unwrap();
-    }
-
-    #[test]
-    fn editing_is_off_unless_turned_on() {
-        let dir = temp_dir("editing");
-        std::fs::write(dir.join(STATE_FILE), "recent_files = [\"a\"]\n").unwrap();
-        assert!(!ProjectState::load(&dir).unwrap().editing);
-        let state = ProjectState {
-            editing: true,
-            ..ProjectState::default()
-        };
-        state.save(&dir).unwrap();
-        assert!(ProjectState::load(&dir).unwrap().editing);
-        std::fs::remove_dir_all(&dir).unwrap();
-    }
-
-    #[test]
-    fn a_missing_file_is_an_empty_state_and_a_corrupt_one_an_error() {
+    fn a_missing_file_is_empty_an_old_one_gets_defaults_and_a_corrupt_one_fails() {
         let dir = temp_dir("missing");
         assert_eq!(ProjectState::load(&dir).unwrap(), ProjectState::default());
+        std::fs::write(dir.join(STATE_FILE), "recent_files = [\"a\"]\n").unwrap();
+        let old = ProjectState::load(&dir).unwrap();
+        assert_eq!(old.review, None);
+        assert!(!old.editing, "editing is off unless turned on");
         std::fs::write(dir.join(STATE_FILE), "recent_files = 3").unwrap();
         assert!(matches!(
             ProjectState::load(&dir),
@@ -477,28 +457,18 @@ mod tests {
     fn a_git_repository_adds_its_root_commit_to_the_id() {
         let dir = temp_dir("git-id");
         let git = |args: &[&str]| {
-            Command::new("git")
+            let output = Command::new("git")
                 .arg("-C")
                 .arg(&dir)
+                .args(["-c", "user.name=t", "-c", "user.email=t@t"])
+                .args(["-c", "commit.gpgsign=false"])
                 .args(args)
                 .output()
-                .is_ok_and(|output| output.status.success())
+                .unwrap();
+            assert!(output.status.success(), "git {args:?}");
         };
-        if !git(&["init", "-q"])
-            || !git(&[
-                "-c",
-                "user.name=t",
-                "-c",
-                "user.email=t@t",
-                "commit",
-                "-q",
-                "--allow-empty",
-                "-m",
-                "root",
-            ])
-        {
-            return;
-        }
+        git(&["init", "-q"]);
+        git(&["commit", "-q", "--allow-empty", "-m", "root"]);
         let base = dir.join("state");
         let with_commit = state_dir_in(&base, &dir);
         let canonical = std::fs::canonicalize(&dir).unwrap();

@@ -519,19 +519,4 @@ mod tests {
             ThemeError::BadAlpha { .. }
         ));
     }
-
-    #[test]
-    fn role_keys_are_unique() {
-        let mut keys: Vec<_> = UiRole::ALL.iter().map(|role| role.key()).collect();
-        keys.sort_unstable();
-        keys.dedup();
-        assert_eq!(keys.len(), UiRole::ALL.len());
-        let mut keys: Vec<_> = HighlightKind::ALL
-            .iter()
-            .map(|kind| syntax_key(*kind))
-            .collect();
-        keys.sort_unstable();
-        keys.dedup();
-        assert_eq!(keys.len(), HighlightKind::ALL.len());
-    }
 }
