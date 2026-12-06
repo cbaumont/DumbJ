@@ -4,6 +4,89 @@ use crate::bindings::{ActionIdMap, Bindings};
 use crate::keystroke::ShortcutStyle;
 use crate::registry::Action;
 
+const BRIEF_ACTIONS: &[&str] = &[
+    "SearchEverywhere",
+    "GotoAction",
+    "GotoClass",
+    "GotoFile",
+    "GotoSymbol",
+    "GotoLine",
+    "RecentFiles",
+    "RecentLocations",
+    "GotoDeclaration",
+    "GotoTypeDeclaration",
+    "GotoImplementation",
+    "GotoSuperMethod",
+    "FindUsages",
+    "ShowUsages",
+    "QuickImplementations",
+    "QuickJavaDoc",
+    "FileStructurePopup",
+    "TypeHierarchy",
+    "CallHierarchy",
+    "Back",
+    "Forward",
+    "SelectIn",
+    "GotoNextError",
+    "GotoPreviousError",
+    "Find",
+    "Replace",
+    "FindNext",
+    "FindPrevious",
+    "FindInPath",
+    "ToggleBookmark",
+    "ToggleBookmarkWithMnemonic",
+    "ShowBookmarks",
+    "GotoBookmark0",
+    "GotoBookmark1",
+    "GotoBookmark2",
+    "GotoBookmark3",
+    "GotoBookmark4",
+    "GotoBookmark5",
+    "GotoBookmark6",
+    "GotoBookmark7",
+    "GotoBookmark8",
+    "GotoBookmark9",
+    "EditorSelectWord",
+    "EditorUnSelectWord",
+    "SelectNextOccurrence",
+    "UnselectPreviousOccurrence",
+    "SelectAllOccurrences",
+    "EditorCloneCaretAbove",
+    "EditorCloneCaretBelow",
+    "EditorToggleColumnMode",
+    "CommentByLineComment",
+    "CommentByBlockComment",
+    "EditorDuplicate",
+    "EditorDeleteLine",
+    "MoveStatementUp",
+    "MoveStatementDown",
+    "MoveLineUp",
+    "MoveLineDown",
+    "ExpandRegion",
+    "CollapseRegion",
+    "ExpandAllRegions",
+    "CollapseAllRegions",
+    "CloseContent",
+    "PreviousTab",
+    "NextTab",
+    "ActivateProjectToolWindow",
+    "ActivateFindToolWindow",
+    "ActivateVersionControlToolWindow",
+    "HideAllWindows",
+    "JumpToLastWindow",
+    "VcsShowNextChangeMarker",
+    "VcsShowPrevChangeMarker",
+    "Vcs.RollbackChangedLines",
+    "Compare.SameVersion",
+    "NextDiff",
+    "PreviousDiff",
+    "Vcs.QuickListPopupAction",
+    "RecentChanges",
+    "Annotate",
+    "CopyReference",
+];
+
 fn shortcuts_cell(bindings: &Bindings, action: Action, style: ShortcutStyle) -> String {
     let shown: Vec<String> = bindings
         .shortcuts(action)
@@ -45,6 +128,18 @@ pub fn render_keymap_markdown(linux: &Bindings, macos: &Bindings, map: &ActionId
             intellij.join(", "),
             shortcuts_cell(linux, action, ShortcutStyle::Linux),
             shortcuts_cell(macos, action, ShortcutStyle::MacOs),
+        );
+    }
+    let missing: Vec<String> = BRIEF_ACTIONS
+        .iter()
+        .filter(|id| map.action(id).is_none())
+        .map(|id| format!("`{id}`"))
+        .collect();
+    if !missing.is_empty() {
+        let _ = writeln!(
+            out,
+            "\n## Not implemented yet\n\nRequired by BRIEF §6.2: {}.",
+            missing.join(", ")
         );
     }
     out

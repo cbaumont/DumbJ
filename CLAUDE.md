@@ -47,7 +47,7 @@ Rust comes from rustup (`~/.cargo/bin` must be on `PATH`); the toolchain is pinn
 ## Docs (only these are maintained by hand, each fact in one of them)
 - `docs/BRIEF.md`: scope and the milestone plan, edited in place; the reason for a change goes in the commit message.
 - `docs/ARCHITECTURE.md`: crate map, threading, and a dated **Decisions** section for design choices still in force.
-- `docs/FEATURES.md`: a terse `[x]` / `[~]` / `[ ]` checklist mapped to BRIEF §4 and §6.2.
+- `docs/FEATURES.md`: a terse `[x]` / `[~]` / `[ ]` checklist mapped to BRIEF §4; the §6.2 action status is generated into `docs/KEYMAP.md`.
 - This file: how to work; keep the milestone name and "Commands" up to date.
 
 Generated, never edit by hand: `docs/KEYMAP.md`, `THIRD_PARTY_LICENSES`. No CHANGELOG before the first release.

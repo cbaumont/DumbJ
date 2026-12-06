@@ -151,3 +151,7 @@ Linux uses the `DumbJ` keymap (IntelliJ's `macOS For All` plus DumbJ's own actio
 | Main Menu | `menu.main` | `MainMenuButton.ShowMenu` | `Alt+\` | `⌃F2` |
 | Context Menu | `menu.context` | `ShowPopupMenu` | `Menu` | `Menu` |
 | Escape | `text.escape` | `EditorEscape` | `Esc` | `Esc` |
+
+## Not implemented yet
+
+Required by BRIEF §6.2: `GotoAction`, `SelectIn`, `Replace`, `SelectNextOccurrence`, `UnselectPreviousOccurrence`, `SelectAllOccurrences`, `EditorCloneCaretAbove`, `EditorCloneCaretBelow`, `EditorToggleColumnMode`, `CommentByBlockComment`, `MoveStatementUp`, `MoveStatementDown`, `JumpToLastWindow`, `Vcs.QuickListPopupAction`, `RecentChanges`, `CopyReference`.
