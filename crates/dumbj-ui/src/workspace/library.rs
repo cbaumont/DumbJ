@@ -1,12 +1,10 @@
-use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 
 use dumbj_index::Index;
 use dumbj_index::{LibraryFunction, LibraryTarget};
 use dumbj_jars::{
-    ClassSource, JarIndex, TopLevel, default_roots, discover, discover_jdk, locate, locate_member,
-    named_by_build, read_virtual,
+    ClassSource, JarIndex, default_roots, discover, discover_jdk, locate, pin, read_virtual,
 };
 use dumbj_syntax::{Language, Symbol};
 use gpui::{AppContext, Context, Window};
@@ -19,24 +17,6 @@ struct Found {
     location: Location,
     /// The signature, for overloads of a top-level function.
     label: Option<String>,
-}
-
-/// The declarations from the one jar version the build files name, if they name one.
-fn pinned(declared: Vec<TopLevel>, build: &str) -> Vec<TopLevel> {
-    let jars: std::collections::HashSet<&Path> = declared
-        .iter()
-        .map(|top| &top.source.jar)
-        .filter(|jar| named_by_build(jar, build))
-        .map(|jar| jar.path.as_path())
-        .collect();
-    let mut jars = jars.into_iter();
-    let (Some(only), None) = (jars.next().map(Path::to_path_buf), jars.next()) else {
-        return declared;
-    };
-    declared
-        .into_iter()
-        .filter(|top| top.source.jar.path == only)
-        .collect()
 }
 
 fn signature(symbol: &Symbol) -> String {
@@ -62,18 +42,16 @@ fn open_in_library(source: &ClassSource, target: &LibraryTarget) -> Option<(Foun
     let language = Language::from_path(&path)?;
     let text = read_virtual(&path).ok()?;
     let class = target.class.rsplit('.').next().unwrap_or(&target.class);
-    let member = target
-        .member
-        .as_deref()
-        .and_then(|member| locate_member(&text, language, class, member));
-    let declared = member.is_some() || target.member.is_none();
-    let offset = member.unwrap_or_else(|| locate(&text, language, class, None));
+    let located = locate(&text, language, class, target.member.as_deref());
     let found = Found {
         source: source.clone(),
-        location: Location { path, offset },
+        location: Location {
+            path,
+            offset: located.best(),
+        },
         label: None,
     };
-    Some((found, declared))
+    Some((found, located.member.is_some() || target.member.is_none()))
 }
 
 /// A member the class declares, else a top-level function or extension that fits, else
@@ -84,39 +62,29 @@ fn library_declarations(
     targets: &[LibraryTarget],
     function: Option<&LibraryFunction>,
 ) -> Vec<Found> {
-    let classes: Vec<(Found, bool)> = targets
+    let (declared, inherited): (Vec<_>, Vec<_>) = targets
         .iter()
         .find_map(|target| {
             let sources = jars.find(&target.class);
             (!sources.is_empty()).then_some((target, sources))
         })
         .map_or_else(Vec::new, |(target, sources)| {
-            let pinned: Vec<&ClassSource> = sources
+            pin(sources, build, |source| &source.jar)
                 .iter()
-                .filter(|source| named_by_build(&source.jar, build))
-                .collect();
-            let chosen = if pinned.len() == 1 {
-                pinned
-            } else {
-                sources.iter().collect()
-            };
-            chosen
-                .into_iter()
                 .filter_map(|source| open_in_library(source, target))
                 .collect()
-        });
-    if classes.iter().any(|(_, declared)| *declared) {
-        return classes
-            .into_iter()
-            .filter(|(_, declared)| *declared)
-            .map(|(found, _)| found)
-            .collect();
+        })
+        .into_iter()
+        .partition(|(_, declared)| *declared);
+    let unzip = |found: Vec<(Found, bool)>| found.into_iter().map(|(found, _)| found).collect();
+    if !declared.is_empty() {
+        return unzip(declared);
     }
     let functions = function.map_or_else(Vec::new, |function| {
         top_level_functions(jars, build, function)
     });
     if functions.is_empty() {
-        classes.into_iter().map(|(found, _)| found).collect()
+        unzip(inherited)
     } else {
         functions
     }
@@ -127,11 +95,8 @@ fn top_level_functions(jars: &JarIndex, build: &str, function: &LibraryFunction)
         .scopes
         .iter()
         .map(|packages| {
-            let declared = packages
-                .iter()
-                .flat_map(|package| jars.top_level(package, &function.name))
-                .collect();
-            function.select(pinned(declared, build), |top| &top.symbol)
+            let declared = jars.top_level(packages, &function.name, build);
+            function.select(declared, |top| &top.symbol)
         })
         .find(|chosen| !chosen.is_empty())
         .unwrap_or_default()

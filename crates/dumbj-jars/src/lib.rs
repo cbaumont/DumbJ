@@ -242,7 +242,8 @@ impl JarIndex {
                 let kotlin = Path::new(&entry)
                     .extension()
                     .is_some_and(|extension| extension == "kt");
-                if !kotlin && !names_class(stem) {
+                let class = names_class(stem);
+                if !kotlin && !class {
                     continue;
                 }
                 let qualified = match source_set_of(stem) {
@@ -262,7 +263,7 @@ impl JarIndex {
                         .or_default()
                         .push((position, entry.clone()));
                 }
-                if names_class(stem) {
+                if class {
                     classes
                         .entry(qualified)
                         .or_default()
@@ -309,19 +310,24 @@ impl JarIndex {
         found
     }
 
-    /// The top-level declarations called `name` in the Kotlin files of `package`, in
-    /// every jar, newest version first. Only the files that mention the name are parsed.
+    /// The top-level declarations called `name` in the Kotlin files of `packages`,
+    /// newest version first, from only the version of an artifact that the build files
+    /// name when they name one. Only the files that mention the name are parsed.
     #[must_use]
-    pub fn top_level(&self, package: &str, name: &str) -> Vec<TopLevel> {
-        let Some(entries) = self.kotlin_packages.get(package) else {
-            return Vec::new();
-        };
+    pub fn top_level(&self, packages: &[String], name: &str, build: &str) -> Vec<TopLevel> {
+        let entries: Vec<&(usize, String)> = packages
+            .iter()
+            .filter_map(|package| self.kotlin_packages.get(package))
+            .flatten()
+            .collect();
+        let holding = self
+            .jars
+            .iter()
+            .enumerate()
+            .filter(|(position, _)| entries.iter().any(|(at, _)| at == position));
+        let kept = pin(holding.collect(), build, |(_, jar)| *jar);
         let mut found = Vec::new();
-        for (position, jar) in self.jars.iter().enumerate() {
-            let mut in_jar = entries.iter().filter(|(at, _)| *at == position).peekable();
-            if in_jar.peek().is_none() {
-                continue;
-            }
+        for (position, jar) in kept {
             let mut archive = match open(&jar.path) {
                 Ok(archive) => archive,
                 Err(error) => {
@@ -329,8 +335,8 @@ impl JarIndex {
                     continue;
                 }
             };
-            for (_, entry) in in_jar {
-                let Some(text) = read_from(&mut archive, entry) else {
+            for (_, entry) in entries.iter().filter(|(at, _)| *at == position) {
+                let Ok(text) = read_entry_in(&mut archive, &jar.path, entry) else {
                     continue;
                 };
                 if !text.contains(name) {
@@ -354,11 +360,31 @@ impl JarIndex {
     }
 }
 
-fn read_from(archive: &mut zip::ZipArchive<File>, entry: &str) -> Option<String> {
-    let mut file = archive.by_name(entry).ok()?;
-    let mut bytes = Vec::new();
-    file.read_to_end(&mut bytes).ok()?;
-    Some(String::from_utf8_lossy(&bytes).into_owned())
+/// `items` without the other versions of an artifact whose version the build files name.
+pub fn pin<T>(items: Vec<T>, build: &str, jar_of: impl Fn(&T) -> &SourceJar) -> Vec<T> {
+    let mut named: HashMap<&str, Vec<&Path>> = HashMap::new();
+    for jar in items.iter().map(&jar_of) {
+        if named_by_build(jar, build) {
+            let paths = named.entry(jar.artifact.as_str()).or_default();
+            if !paths.contains(&jar.path.as_path()) {
+                paths.push(&jar.path);
+            }
+        }
+    }
+    let keep: HashMap<String, PathBuf> = named
+        .into_iter()
+        .filter_map(|(artifact, paths)| match paths.as_slice() {
+            [only] => Some((artifact.to_owned(), only.to_path_buf())),
+            _ => None,
+        })
+        .collect();
+    items
+        .into_iter()
+        .filter(|item| {
+            let jar = jar_of(item);
+            keep.get(&jar.artifact).is_none_or(|path| *path == jar.path)
+        })
+        .collect()
 }
 
 /// Parses only the signatures of the declarations that may be it: the generated
@@ -476,7 +502,14 @@ pub fn is_virtual_path(path: &Path) -> bool {
 }
 
 fn read_entry(jar: &Path, entry: &str) -> Result<String, JarError> {
-    let mut archive = open(jar)?;
+    read_entry_in(&mut open(jar)?, jar, entry)
+}
+
+fn read_entry_in(
+    archive: &mut zip::ZipArchive<File>,
+    jar: &Path,
+    entry: &str,
+) -> Result<String, JarError> {
     let mut file = archive
         .by_name(entry)
         .map_err(|error| JarError::Zip(jar.to_path_buf(), error))?;
@@ -492,39 +525,43 @@ pub fn read_virtual(path: &Path) -> Result<String, JarError> {
     read_entry(&jar, &entry)
 }
 
-/// Where to land in a library source: the member `member` of the class `class` (or a
-/// Kotlin property behind a Java-style getter), else the class, else the file start.
-#[must_use]
-pub fn locate(source: &str, language: Language, class: &str, member: Option<&str>) -> ByteOffset {
-    find(source, language, class, member, true).unwrap_or(ByteOffset(0))
+/// Where a library source declares a class and, if the class declares it, its member
+/// (or the Kotlin property behind a Java-style getter).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Located {
+    /// The file start when the class is not found.
+    pub class: ByteOffset,
+    pub member: Option<ByteOffset>,
 }
 
-/// Where `class` declares `member`; `None` when it does not, as for an inherited member
-/// or a Kotlin extension.
-#[must_use]
-pub fn locate_member(
-    source: &str,
-    language: Language,
-    class: &str,
-    member: &str,
-) -> Option<ByteOffset> {
-    find(source, language, class, Some(member), false)
+impl Located {
+    #[must_use]
+    pub fn best(self) -> ByteOffset {
+        self.member.unwrap_or(self.class)
+    }
 }
 
-fn find(
-    source: &str,
-    language: Language,
-    class: &str,
-    member: Option<&str>,
-    or_class: bool,
-) -> Option<ByteOffset> {
+#[must_use]
+pub fn locate(source: &str, language: Language, class: &str, member: Option<&str>) -> Located {
+    let mut located = Located {
+        class: ByteOffset(0),
+        member: None,
+    };
     let buffer = Buffer::new(source);
-    let tree = dumbj_syntax::parse(language, &buffer, || false).ok()??;
+    let Some(tree) = dumbj_syntax::parse(language, &buffer, || false)
+        .ok()
+        .flatten()
+    else {
+        return located;
+    };
     let facts = tree.facts(&buffer);
     let owner = facts
         .symbols
         .iter()
         .position(|symbol| symbol.name == class && symbol.kind.is_type());
+    if let Some(symbol) = owner.and_then(|owner| facts.symbols.get(owner)) {
+        located.class = symbol.name_range.start;
+    }
     let property = member.and_then(|member| {
         let rest = member
             .strip_prefix("get")
@@ -533,20 +570,16 @@ fn find(
         let first = chars.next()?.to_lowercase();
         Some(first.chain(chars).collect::<String>())
     });
-    let found = member.and_then(|member| {
-        facts.symbols.iter().find(|symbol| {
-            let name_fits =
-                symbol.name == member || property.as_deref() == Some(symbol.name.as_str());
-            name_fits && (owner.is_none() || symbol.parent == owner)
+    located.member = member
+        .and_then(|member| {
+            facts.symbols.iter().find(|symbol| {
+                let name_fits =
+                    symbol.name == member || property.as_deref() == Some(symbol.name.as_str());
+                name_fits && (owner.is_none() || symbol.parent == owner)
+            })
         })
-    });
-    found
-        .or_else(|| {
-            owner
-                .filter(|_| or_class || member.is_none())
-                .and_then(|owner| facts.symbols.get(owner))
-        })
-        .map(|symbol| symbol.name_range.start)
+        .map(|symbol| symbol.name_range.start);
+    located
 }
 
 #[cfg(test)]
@@ -615,7 +648,9 @@ mod tests {
     #[test]
     fn a_member_is_looked_up_in_its_own_class() {
         let source = "package p\nclass First {\n    fun read() {}\n}\nclass Second {\n    fun read() {}\n}\n";
-        let offset = locate(source, Language::Kotlin, "Second", Some("read")).get();
+        let offset = locate(source, Language::Kotlin, "Second", Some("read"))
+            .best()
+            .get();
         assert_eq!(offset, source.rfind("read").unwrap_or_default());
     }
 }

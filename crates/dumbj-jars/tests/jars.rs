@@ -8,8 +8,8 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 
 use dumbj_jars::{
-    JarIndex, SourceJar, discover, locate, locate_member, named_by_build, read_virtual,
-    split_virtual_path, virtual_path,
+    JarIndex, SourceJar, discover, locate, named_by_build, read_virtual, split_virtual_path,
+    virtual_path,
 };
 use dumbj_syntax::Language;
 
@@ -144,7 +144,9 @@ fn discovers_indexes_and_reads_gradle_and_maven_jars() {
 #[test]
 fn locates_classes_members_and_getters() {
     let at = |member: Option<&str>| {
-        let offset = locate(BUFFER_KT, Language::Kotlin, "Buffer", member).get();
+        let offset = locate(BUFFER_KT, Language::Kotlin, "Buffer", member)
+            .best()
+            .get();
         BUFFER_KT[offset..]
             .split(|c: char| !c.is_alphanumeric())
             .next()
@@ -159,13 +161,14 @@ fn locates_classes_members_and_getters() {
         "a Java getter lands on the property"
     );
     assert_eq!(at(Some("missing")), "Buffer");
-    assert_eq!(locate("not code", Language::Kotlin, "Nope", None).get(), 0);
-    let member = |member| locate_member(BUFFER_KT, Language::Kotlin, "Buffer", member);
+    let nothing = locate("not code", Language::Kotlin, "Nope", None);
+    assert_eq!(nothing.best().get(), 0);
+    let member = |member| locate(BUFFER_KT, Language::Kotlin, "Buffer", Some(member)).member;
     assert!(member("readUtf8").is_some());
     assert_eq!(
         member("missing"),
         None,
-        "only `locate` falls back to the class"
+        "only `best` falls back to the class"
     );
 }
 
@@ -255,7 +258,8 @@ fn top_level_declarations_are_found_by_package_and_name() {
     let jars = discover(std::slice::from_ref(&scratch.0), &AtomicBool::new(false)).unwrap();
     let index = JarIndex::build(jars, &AtomicBool::new(false)).unwrap();
 
-    let found = index.top_level("kotlin.io", "println");
+    let top_level = |package: &str, name: &str| index.top_level(&[package.to_owned()], name, "");
+    let found = top_level("kotlin.io", "println");
     let seen: Vec<(&str, &str, String)> = found
         .iter()
         .map(|top| {
@@ -277,15 +281,21 @@ fn top_level_declarations_are_found_by_package_and_name() {
     assert!(seen.contains(&("2.4.20", "jvmMain/kotlin/io/Console.kt", "Int".to_owned())));
 
     assert_eq!(
-        index.top_level("kotlin", "TODO").len(),
+        top_level("kotlin", "TODO").len(),
         1,
         "package from the package line"
     );
     assert_eq!(
-        index.top_level("kotlin.text", "println").len(),
+        top_level("kotlin.text", "println").len(),
         1,
         "files named with a dash hold top-level declarations"
     );
-    assert!(index.top_level("kotlin.io", "print").is_empty());
-    assert!(index.top_level("kotlin.missing", "println").is_empty());
+    assert!(top_level("kotlin.io", "print").is_empty());
+    assert!(top_level("kotlin.missing", "println").is_empty());
+    let build = "implementation(\"org.jetbrains.kotlin:kotlin-stdlib:2.4.20\")";
+    let pinned = index.top_level(&["kotlin.io".to_owned()], "println", build);
+    assert!(
+        !pinned.is_empty() && pinned.iter().all(|top| top.source.jar.version == "2.4.20"),
+        "only the version the build names is read"
+    );
 }
