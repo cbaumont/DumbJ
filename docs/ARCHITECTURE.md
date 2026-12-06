@@ -97,6 +97,8 @@ Autosave like IDEA, with undo and git as the only safety net (BRIEF §2.5). Why:
 
 ### 2026-11-14: Library sources via a global source-jar class index
 Every `*-sources.jar` under `~/.gradle/caches/modules-2/` and `~/.m2/repository/` is indexed by class name and read in place through `lib.jar!/pkg/File.kt` paths, never extracted. The version the build files pin (`libs.versions.toml`, `build.gradle(.kts)`, `pom.xml`) opens directly; otherwise a chooser lists the versions. Amended 2026-11-15: the index lives in memory, not on disk, because listing 209 jars' entries takes 0.2 s in the background at start-up. Multiplatform jars without package directories are named from each file's `package` line. Amended 2026-11-15: the JDK's `src.zip` is indexed the same way.
+Amended 2026-12-06: Kotlin files are also listed by package, so unqualified calls reach top-level functions and properties. `JarIndex::top_level` reads a package's files when asked and parses only the signatures of column-one declarations naming the symbol; whole files took 5 s for `kotlin.collections` across three stdlib versions, signatures take about 25 ms and find the same declarations. The index supplies Kotlin's scopes and the argument shapes (`library_function`), `LibraryFunction::select` narrows overloads with the project's rules, and an `expect` declaration gives way to its `actual`. Extension functions on a receiver are left out: telling `Iterable.map` from `Sequence.map` needs the receiver's type, which dumb mode rarely has.
+
 ### 2026-11-14: HTTP is blocking ureq, no tokio
 The review crate makes GitHub calls with blocking `ureq` (rustls) on background threads driven by GPUI's executor. No async runtime is added.
 
