@@ -5,8 +5,8 @@ use std::sync::atomic::AtomicBool;
 use dumbj_index::Index;
 use dumbj_index::{LibraryFunction, LibraryTarget};
 use dumbj_jars::{
-    ClassSource, JarIndex, TopLevel, default_roots, discover, discover_jdk, locate, named_by_build,
-    read_virtual,
+    ClassSource, JarIndex, TopLevel, default_roots, discover, discover_jdk, locate, locate_member,
+    named_by_build, read_virtual,
 };
 use dumbj_syntax::{Language, Symbol};
 use gpui::{AppContext, Context, Window};
@@ -56,17 +56,95 @@ fn signature(symbol: &Symbol) -> String {
     }
 }
 
-fn open_in_library(source: &ClassSource, target: &LibraryTarget) -> Option<Found> {
+/// The class's source at the member, and whether the class declares it.
+fn open_in_library(source: &ClassSource, target: &LibraryTarget) -> Option<(Found, bool)> {
     let path = source.virtual_path();
     let language = Language::from_path(&path)?;
     let text = read_virtual(&path).ok()?;
     let class = target.class.rsplit('.').next().unwrap_or(&target.class);
-    let offset = locate(&text, language, class, target.member.as_deref());
-    Some(Found {
+    let member = target
+        .member
+        .as_deref()
+        .and_then(|member| locate_member(&text, language, class, member));
+    let declared = member.is_some() || target.member.is_none();
+    let offset = member.unwrap_or_else(|| locate(&text, language, class, None));
+    let found = Found {
         source: source.clone(),
         location: Location { path, offset },
         label: None,
-    })
+    };
+    Some((found, declared))
+}
+
+/// A member the class declares, else a top-level function or extension that fits, else
+/// the class itself (the member may be inherited).
+fn library_declarations(
+    jars: &JarIndex,
+    build: &str,
+    targets: &[LibraryTarget],
+    function: Option<&LibraryFunction>,
+) -> Vec<Found> {
+    let classes: Vec<(Found, bool)> = targets
+        .iter()
+        .find_map(|target| {
+            let sources = jars.find(&target.class);
+            (!sources.is_empty()).then_some((target, sources))
+        })
+        .map_or_else(Vec::new, |(target, sources)| {
+            let pinned: Vec<&ClassSource> = sources
+                .iter()
+                .filter(|source| named_by_build(&source.jar, build))
+                .collect();
+            let chosen = if pinned.len() == 1 {
+                pinned
+            } else {
+                sources.iter().collect()
+            };
+            chosen
+                .into_iter()
+                .filter_map(|source| open_in_library(source, target))
+                .collect()
+        });
+    if classes.iter().any(|(_, declared)| *declared) {
+        return classes
+            .into_iter()
+            .filter(|(_, declared)| *declared)
+            .map(|(found, _)| found)
+            .collect();
+    }
+    let functions = function.map_or_else(Vec::new, |function| {
+        top_level_functions(jars, build, function)
+    });
+    if functions.is_empty() {
+        classes.into_iter().map(|(found, _)| found).collect()
+    } else {
+        functions
+    }
+}
+
+fn top_level_functions(jars: &JarIndex, build: &str, function: &LibraryFunction) -> Vec<Found> {
+    function
+        .scopes
+        .iter()
+        .map(|packages| {
+            let declared = packages
+                .iter()
+                .flat_map(|package| jars.top_level(package, &function.name))
+                .collect();
+            function.select(pinned(declared, build), |top| &top.symbol)
+        })
+        .find(|chosen| !chosen.is_empty())
+        .unwrap_or_default()
+        .into_iter()
+        .map(|top| Found {
+            location: Location {
+                path: top.source.virtual_path(),
+                offset: top.symbol.name_range.start,
+            },
+            label: Some(signature(&top.symbol)),
+            source: top.source,
+        })
+        .collect()
 }
 
 const BUILD_FILES: &[&str] = &[
@@ -137,93 +215,24 @@ impl Workspace {
             cx.notify();
             return;
         };
+        let handle = window.window_handle();
+        let index = self.active_index(cx);
         let targets_named_a_class = !targets.is_empty();
-        let Some((target, sources)) = targets.into_iter().find_map(|target| {
-            let sources = jars.find(&target.class);
-            (!sources.is_empty()).then_some((target, sources))
-        }) else {
-            if let Some(function) = function {
-                self.goto_library_function(name, function, jars, window, cx);
-                return;
-            }
-            self.status_message = Some(if targets_named_a_class {
-                format!("No sources available for {name}")
-            } else {
-                format!("Cannot find declaration of {name}")
-            });
-            cx.notify();
-            return;
-        };
-        let handle = window.window_handle();
-        let index = self.active_index(cx);
         cx.spawn(async move |this, cx| {
             let found: Vec<Found> = cx
                 .background_spawn(async move {
                     let build = index.as_deref().map_or_else(String::new, build_text);
-                    let pinned: Vec<&ClassSource> = sources
-                        .iter()
-                        .filter(|source| named_by_build(&source.jar, &build))
-                        .collect();
-                    let chosen: Vec<&ClassSource> = if pinned.len() == 1 {
-                        pinned
-                    } else {
-                        sources.iter().collect()
-                    };
-                    chosen
-                        .into_iter()
-                        .filter_map(|source| open_in_library(source, &target))
-                        .collect()
-                })
-                .await;
-            let _ = cx.update_window(handle, |_, window, cx| {
-                let _ = this.update(cx, |this, cx| this.show_library(&name, found, window, cx));
-            });
-        })
-        .detach();
-    }
-
-    fn goto_library_function(
-        &mut self,
-        name: String,
-        function: LibraryFunction,
-        jars: Arc<JarIndex>,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        let handle = window.window_handle();
-        let index = self.active_index(cx);
-        cx.spawn(async move |this, cx| {
-            let found: Vec<Found> = cx
-                .background_spawn(async move {
-                    let build = index.as_deref().map_or_else(String::new, build_text);
-                    function
-                        .scopes
-                        .iter()
-                        .map(|packages| {
-                            let declared = packages
-                                .iter()
-                                .flat_map(|package| jars.top_level(package, &function.name))
-                                .collect();
-                            function.select(pinned(declared, &build), |top| &top.symbol)
-                        })
-                        .find(|chosen| !chosen.is_empty())
-                        .unwrap_or_default()
-                        .into_iter()
-                        .map(|top| Found {
-                            location: Location {
-                                path: top.source.virtual_path(),
-                                offset: top.symbol.name_range.start,
-                            },
-                            label: Some(signature(&top.symbol)),
-                            source: top.source,
-                        })
-                        .collect()
+                    library_declarations(&jars, &build, &targets, function.as_ref())
                 })
                 .await;
             let _ = cx.update_window(handle, |_, window, cx| {
                 let _ = this.update(cx, |this, cx| {
                     if found.is_empty() {
-                        this.status_message = Some(format!("Cannot find declaration of {name}"));
+                        this.status_message = Some(if targets_named_a_class {
+                            format!("No sources available for {name}")
+                        } else {
+                            format!("Cannot find declaration of {name}")
+                        });
                         cx.notify();
                     } else {
                         this.show_library(&name, found, window, cx);
