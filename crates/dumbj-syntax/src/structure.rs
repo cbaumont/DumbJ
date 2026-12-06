@@ -208,13 +208,13 @@ impl FileFacts {
         names.join(".")
     }
 
-    /// Where Next / Previous Method stop: the names of types and callables, in order.
+    /// Where Next / Previous Method stop: the names of all declarations, in order.
     #[must_use]
     pub fn method_stops(&self) -> Vec<ByteOffset> {
         let mut stops: Vec<ByteOffset> = self
             .symbols
             .iter()
-            .filter(|symbol| symbol.kind.is_type() || symbol.kind.is_callable())
+            .filter(|symbol| !symbol.kind.is_document())
             .map(|symbol| symbol.name_range.start)
             .collect();
         stops.sort_unstable();

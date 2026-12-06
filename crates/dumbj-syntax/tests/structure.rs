@@ -237,7 +237,7 @@ fn declared_types_keep_their_first_type_argument() {
 }
 
 #[test]
-fn method_stops_are_type_and_callable_names() {
+fn method_stops_are_declaration_names() {
     let source =
         "class A {\n  int f;\n  A() {}\n  void m() { Runnable r = () -> {}; }\n  class B {}\n}\n";
     let (buffer, facts) = facts_of(Language::Java, source);
@@ -246,16 +246,16 @@ fn method_stops_are_type_and_callable_names() {
         .into_iter()
         .map(|offset| buffer.text(buffer.word_range_at(offset).unwrap()).unwrap())
         .collect();
-    assert_eq!(names, ["A", "A", "m", "B"]);
+    assert_eq!(names, ["A", "f", "A", "m", "B"]);
 
     let (buffer, facts) = facts_of(
         Language::Kotlin,
-        "class K(val x: Int) {\n  fun go() {}\n}\nfun top() {}\n",
+        "class K(val x: Int) {\n  val y = 1\n  fun go() {}\n}\nval top = 2\nfun f() {}\n",
     );
     let names: Vec<String> = facts
         .method_stops()
         .into_iter()
         .map(|offset| buffer.text(buffer.word_range_at(offset).unwrap()).unwrap())
         .collect();
-    assert_eq!(names, ["K", "go", "top"]);
+    assert_eq!(names, ["K", "x", "y", "go", "top", "f"]);
 }
