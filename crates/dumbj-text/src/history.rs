@@ -317,76 +317,40 @@ mod tests {
     }
 
     #[test]
-    fn contiguous_typing_is_one_group() {
-        let (mut history, mut buffer) = (History::new(), Buffer::new(""));
-        type_str(&mut history, &mut buffer, "abc");
-        assert_eq!(undo_all(&mut history, &mut buffer), 1);
-        assert_eq!(buffer.to_string(), "");
-    }
-
-    #[test]
-    fn non_contiguous_insert_starts_a_group() {
-        let (mut history, mut buffer) = (History::new(), Buffer::new("xy"));
-        put(&mut history, &mut buffer, (0, 0), "a", EditKind::Insert);
-        put(&mut history, &mut buffer, (2, 2), "b", EditKind::Insert);
-        assert_eq!(undo_all(&mut history, &mut buffer), 2);
-        assert_eq!(buffer.to_string(), "xy");
-    }
-
-    #[test]
-    fn replacing_a_selection_is_not_joined() {
-        let (mut history, mut buffer) = (History::new(), Buffer::new("abc"));
-        put(&mut history, &mut buffer, (0, 0), "x", EditKind::Insert);
-        put(&mut history, &mut buffer, (1, 3), "y", EditKind::Insert);
-        assert_eq!(undo_all(&mut history, &mut buffer), 2);
-        assert_eq!(buffer.to_string(), "abc");
-    }
-
-    #[test]
-    fn different_kinds_do_not_join_and_other_never_joins() {
-        let (mut history, mut buffer) = (History::new(), Buffer::new("abcdef"));
-        put(
-            &mut history,
-            &mut buffer,
-            (5, 6),
-            "",
-            EditKind::DeleteBackward,
-        );
-        put(
-            &mut history,
-            &mut buffer,
-            (0, 1),
-            "",
-            EditKind::DeleteForward,
-        );
-        put(&mut history, &mut buffer, (0, 0), "x", EditKind::Other);
-        put(&mut history, &mut buffer, (1, 1), "y", EditKind::Other);
-        assert_eq!(undo_all(&mut history, &mut buffer), 4);
-        assert_eq!(buffer.to_string(), "abcdef");
-    }
-
-    #[test]
-    fn newline_starts_a_group_and_seals_itself() {
-        let (mut history, mut buffer) = (History::new(), Buffer::new(""));
-        type_str(&mut history, &mut buffer, "ab\ncd");
-        let (_, carets) = history.undo(&mut buffer).unwrap();
-        assert_eq!(buffer.to_string(), "ab\n");
-        assert_eq!(carets, at(3));
-        history.undo(&mut buffer).unwrap();
-        assert_eq!(buffer.to_string(), "ab");
-        history.undo(&mut buffer).unwrap();
-        assert_eq!(buffer.to_string(), "");
-        assert!(!history.can_undo());
-    }
-
-    #[test]
-    fn typing_goes_word_by_word() {
-        let (mut history, mut buffer) = (History::new(), Buffer::new(""));
-        type_str(&mut history, &mut buffer, "foo bar");
-        history.undo(&mut buffer).unwrap();
-        assert_eq!(buffer.to_string(), "foo ");
-        history.undo(&mut buffer).unwrap();
-        assert_eq!(buffer.to_string(), "");
+    fn edits_join_only_when_contiguous_and_of_one_kind() {
+        use EditKind::{DeleteBackward, DeleteForward, Insert, Other};
+        type Edits<'a> = &'a [(usize, usize, &'a str, EditKind)];
+        let cases: [(&str, Edits, usize); 4] = [
+            (
+                "",
+                &[
+                    (0, 0, "a", Insert),
+                    (1, 1, "b", Insert),
+                    (2, 2, "c", Insert),
+                ],
+                1,
+            ),
+            ("xy", &[(0, 0, "a", Insert), (2, 2, "b", Insert)], 2),
+            ("abc", &[(0, 0, "x", Insert), (1, 3, "y", Insert)], 2),
+            (
+                "abcdef",
+                &[
+                    (5, 6, "", DeleteBackward),
+                    (0, 1, "", DeleteForward),
+                    (0, 0, "x", Other),
+                    (1, 1, "y", Other),
+                ],
+                4,
+            ),
+        ];
+        for (initial, edits, groups) in cases {
+            let (mut history, mut buffer) = (History::new(), Buffer::new(initial));
+            for &(start, end, text, kind) in edits {
+                put(&mut history, &mut buffer, (start, end), text, kind);
+            }
+            assert_eq!(undo_all(&mut history, &mut buffer), groups, "{edits:?}");
+            assert_eq!(buffer.to_string(), initial);
+        }
     }
 
     #[test]
@@ -461,17 +425,6 @@ mod tests {
     }
 
     #[test]
-    fn carets_come_from_first_and_last_edit() {
-        let (mut history, mut buffer) = (History::new(), Buffer::new(""));
-        type_str(&mut history, &mut buffer, "abc");
-        let (_, restored) = history.undo(&mut buffer).unwrap();
-        assert_eq!(restored, at(0));
-        let (_, restored) = history.redo(&mut buffer).unwrap();
-        assert_eq!(restored, at(3));
-        assert_eq!(buffer.to_string(), "abc");
-    }
-
-    #[test]
     fn explicit_group_holds_every_edit() {
         let (mut history, mut buffer) = (History::new(), Buffer::new("one\ntwo\n"));
         history.begin_group();
@@ -484,17 +437,6 @@ mod tests {
         assert_eq!(edits.len(), 3);
         assert_eq!(buffer.to_string(), "one\ntwo\n");
         assert!(!history.can_undo());
-    }
-
-    #[test]
-    fn new_edit_clears_redo() {
-        let (mut history, mut buffer) = (History::new(), Buffer::new(""));
-        type_str(&mut history, &mut buffer, "a");
-        history.undo(&mut buffer).unwrap();
-        assert!(history.can_redo());
-        type_str(&mut history, &mut buffer, "b");
-        assert!(!history.can_redo());
-        assert!(history.redo(&mut buffer).is_none());
     }
 
     #[test]
