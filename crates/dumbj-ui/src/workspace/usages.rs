@@ -206,7 +206,10 @@ impl Workspace {
                 this.status_message = None;
                 if usages.is_empty() {
                     this.status_message = Some(format!("No usages of {name} found"));
-                } else if in_popup {
+                    cx.notify();
+                    return;
+                }
+                if in_popup {
                     let items = usages
                         .iter()
                         .map(|usage| {
