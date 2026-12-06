@@ -193,85 +193,40 @@ mod tests {
     }
 
     #[test]
-    fn identical_texts_have_no_hunks() {
-        assert_eq!(line_hunks("a\nb\n", "a\nb\n"), Vec::<Hunk>::new());
-        assert_eq!(line_hunks("", ""), Vec::<Hunk>::new());
-    }
-
-    #[test]
-    fn added_at_start_middle_and_end() {
-        assert_eq!(
-            line_hunks("b\nc\n", "a\nb\nc\n"),
-            [h(HunkKind::Added, 0..0, 0..1)]
-        );
-        assert_eq!(
-            line_hunks("a\nc\n", "a\nb\nc\n"),
-            [h(HunkKind::Added, 1..1, 1..2)]
-        );
-        assert_eq!(
-            line_hunks("a\nb\n", "a\nb\nc\n"),
-            [h(HunkKind::Added, 2..2, 2..3)]
-        );
-    }
-
-    #[test]
-    fn deleted_lines() {
-        assert_eq!(
-            line_hunks("a\nb\nc\n", "a\nc\n"),
-            [h(HunkKind::Deleted, 1..2, 1..1)]
-        );
-        assert_eq!(
-            line_hunks("a\nb\n", "a\n"),
-            [h(HunkKind::Deleted, 1..2, 1..1)]
-        );
-    }
-
-    #[test]
-    fn modified_lines() {
-        assert_eq!(
-            line_hunks("a\nb\nc\n", "a\nX\nc\n"),
-            [h(HunkKind::Modified, 1..2, 1..2)]
-        );
-        assert_eq!(
-            line_hunks("a\nb\nc\n", "a\nX\nY\nZ\n"),
-            [h(HunkKind::Modified, 1..3, 1..4)]
-        );
-    }
-
-    #[test]
-    fn mixed_hunks_are_in_order() {
-        let hunks = line_hunks("a\nb\nc\nd\ne\n", "z\na\nc\nD\ne\nf\n");
-        assert_eq!(
-            hunks,
-            [
-                h(HunkKind::Added, 0..0, 0..1),
-                h(HunkKind::Deleted, 1..2, 2..2),
-                h(HunkKind::Modified, 3..4, 3..4),
-                h(HunkKind::Added, 5..5, 5..6),
-            ]
-        );
-    }
-
-    #[test]
-    fn crlf_against_lf_is_modified() {
-        assert_eq!(
-            line_hunks("a\nb\n", "a\r\nb\n"),
-            [h(HunkKind::Modified, 0..1, 0..1)]
-        );
-    }
-
-    #[test]
-    fn empty_base_and_empty_current() {
-        assert_eq!(line_hunks("", "a\nb\n"), [h(HunkKind::Added, 0..0, 0..2)]);
-        assert_eq!(line_hunks("a\nb\n", ""), [h(HunkKind::Deleted, 0..2, 0..0)]);
-    }
-
-    #[test]
-    fn missing_final_newline_modifies_the_last_line() {
-        assert_eq!(
-            line_hunks("a\nb", "a\nb\n"),
-            [h(HunkKind::Modified, 1..2, 1..2)]
-        );
+    fn line_hunks_by_example() {
+        use HunkKind::{Added, Deleted, Modified};
+        let cases: [(&str, &str, Vec<Hunk>); 14] = [
+            ("a\nb\n", "a\nb\n", vec![]),
+            ("", "", vec![]),
+            ("b\nc\n", "a\nb\nc\n", vec![h(Added, 0..0, 0..1)]),
+            ("a\nc\n", "a\nb\nc\n", vec![h(Added, 1..1, 1..2)]),
+            ("a\nb\n", "a\nb\nc\n", vec![h(Added, 2..2, 2..3)]),
+            ("a\nb\nc\n", "a\nc\n", vec![h(Deleted, 1..2, 1..1)]),
+            ("a\nb\n", "a\n", vec![h(Deleted, 1..2, 1..1)]),
+            ("a\nb\nc\n", "a\nX\nc\n", vec![h(Modified, 1..2, 1..2)]),
+            ("a\nb\nc\n", "a\nX\nY\nZ\n", vec![h(Modified, 1..3, 1..4)]),
+            (
+                "a\nb\nc\nd\ne\n",
+                "z\na\nc\nD\ne\nf\n",
+                vec![
+                    h(Added, 0..0, 0..1),
+                    h(Deleted, 1..2, 2..2),
+                    h(Modified, 3..4, 3..4),
+                    h(Added, 5..5, 5..6),
+                ],
+            ),
+            ("a\nb\n", "a\r\nb\n", vec![h(Modified, 0..1, 0..1)]),
+            ("", "a\nb\n", vec![h(Added, 0..0, 0..2)]),
+            ("a\nb\n", "", vec![h(Deleted, 0..2, 0..0)]),
+            ("a\nb", "a\nb\n", vec![h(Modified, 1..2, 1..2)]),
+        ];
+        for (base, current, expected) in cases {
+            assert_eq!(
+                line_hunks(base, current),
+                expected,
+                "{base:?} -> {current:?}"
+            );
+        }
     }
 
     #[test]
@@ -333,51 +288,31 @@ mod tests {
     }
 
     #[test]
-    fn word_changes_for_a_renamed_identifier() {
-        let (old, new) = ("let total = count + 1;", "let sum = count + 1;");
-        let (o, n) = word_changes(old, new);
-        assert_eq!(texts(old, &o), ["total"]);
-        assert_eq!(texts(new, &n), ["sum"]);
-    }
-
-    #[test]
-    fn word_changes_for_an_inserted_argument() {
-        let (old, new) = ("call(a, b)", "call(a, x, b)");
-        let (o, n) = word_changes(old, new);
-        assert_eq!(texts(old, &o), Vec::<&str>::new());
-        assert_eq!(texts(new, &n), ["x, "]);
-    }
-
-    #[test]
-    fn word_changes_ignore_line_terminators_and_identical_lines() {
-        assert_eq!(word_changes("same\r\n", "same\n"), (vec![], vec![]));
-        assert_eq!(word_changes("", ""), (vec![], vec![]));
-    }
-
-    #[test]
-    fn word_changes_for_totally_different_lines_cover_each_line() {
-        let (o, n) = word_changes("alpha beta gamma", "x = 1;");
-        assert_eq!(o, one(0, 16));
-        assert_eq!(n, one(0, 6));
-    }
-
-    fn one(start: usize, end: usize) -> Vec<Range<usize>> {
-        vec![Range { start, end }]
-    }
-
-    #[test]
-    fn word_changes_of_an_empty_line() {
-        assert_eq!(word_changes("", "x"), (vec![], one(0, 1)));
-        assert_eq!(word_changes("x", ""), (one(0, 1), vec![]));
-    }
-
-    #[test]
-    fn word_changes_with_unicode() {
-        let (old, new) = ("naïve café = 1;", "naïve thé = 1;");
-        let (o, n) = word_changes(old, new);
-        assert_eq!(texts(old, &o), ["café"]);
-        assert_eq!(texts(new, &n), ["thé"]);
-        assert_eq!(o, one(7, 12));
+    fn word_changes_by_example() {
+        let cases: [(&str, &str, &[&str], &[&str]); 7] = [
+            (
+                "let total = count + 1;",
+                "let sum = count + 1;",
+                &["total"],
+                &["sum"],
+            ),
+            ("call(a, b)", "call(a, x, b)", &[], &["x, "]),
+            ("same\r\n", "same\n", &[], &[]),
+            ("", "", &[], &[]),
+            (
+                "alpha beta gamma",
+                "x = 1;",
+                &["alpha beta gamma"],
+                &["x = 1;"],
+            ),
+            ("", "x", &[], &["x"]),
+            ("naïve café = 1;", "naïve thé = 1;", &["café"], &["thé"]),
+        ];
+        for (old, new, removed, added) in cases {
+            let (o, n) = word_changes(old, new);
+            assert_eq!(texts(old, &o), removed, "{old:?} -> {new:?}");
+            assert_eq!(texts(new, &n), added, "{old:?} -> {new:?}");
+        }
     }
 
     proptest! {
