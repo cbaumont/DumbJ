@@ -5,7 +5,7 @@ A fast, native, keyboard-first **code reading and code review editor** with Inte
 Full spec: `docs/BRIEF.md`. Where it conflicts with the Decisions in `docs/ARCHITECTURE.md`, the Decisions win. Read the sections relevant to your current task, not the whole file every time.
 
 ## Current milestone
-M5a (BRIEF §9). At each milestone end write the review package (summary, run instructions, test status, known gaps, screenshots) and push; the owner asked on 2026-11-15 not to be asked for approval between milestones unless strictly necessary, so then continue with the next one.
+M5a (BRIEF §9). At each milestone end bring `docs/FEATURES.md` and `docs/ARCHITECTURE.md` up to date (feature commits leave them alone, so the docs are current only between milestones), write the review package (summary, run instructions, test status, known gaps, screenshots) and push; the owner asked on 2026-11-15 not to be asked for approval between milestones unless strictly necessary, so then continue with the next one.
 
 Where things stand: scope and the plan are in `docs/BRIEF.md`; what works and every known gap in `docs/FEATURES.md`; designs and their reasons in the dated Decisions in `docs/ARCHITECTURE.md`; history in `git log`.
 
