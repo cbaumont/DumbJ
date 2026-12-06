@@ -15,6 +15,16 @@
 #   DUMBJ  binary to run (default target/debug/dumbj)
 #
 # Needs sway, grim and wtype (Fedora: dnf install sway grim wtype).
+#
+# wtype quirks:
+#   - F7 arrives as `q` and Shift is dropped on Ctrl+Shift+digit (F3 and Ctrl+Shift+letter
+#     work): drive Find Usages through Ctrl+B on a declaration, move the caret with
+#     Ctrl+L line:column, switch tabs with Ctrl+E then Enter.
+#   - Separate text arguments are joined with spaces, so type a query as one argument.
+#   - The window loses focus when a wtype run ends, which autosaves: to test unsaved
+#     states keep everything in one KEYS string and change files through MID.
+#   - There is no pointer, so mouse actions cannot be driven.
+# Set XDG_STATE_HOME to a scratch directory so a run does not touch real project state.
 set -euo pipefail
 
 output=${1:?usage: scripts/screenshot.sh OUTPUT.png [PATH]}
