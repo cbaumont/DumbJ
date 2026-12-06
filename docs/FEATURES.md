@@ -41,6 +41,7 @@
 - [ ] Hover popups — no mouse hover; Quick Documentation is Ctrl+J
 - [~] Editing — typing (IME), undo/redo with typing groups, Enter with auto-indent, Tab/Shift+Tab, cut/paste, duplicate/delete/move line, line comments; no multi-caret, column selection, move statement, block comments, bracket auto-close, EditorConfig or encodings other than UTF-8; navigation in an edited file uses its index entry from the last save
 - [x] Autosave — atomic; on tab switch, focus loss, close, quit and 15 s idle
+- [x] Editing switch — off by default, per project: a Read-only / Editing button at the right of the status bar, Edit ▸ Toggle Editing, Ctrl+Alt+Shift+P, E; a refused keystroke says how to turn it on; turning it off saves unsaved edits
 - [~] Files changed on disk — reload when unmodified, reload/keep prompt when modified (mouse-only); no merge
 - [x] Caret movement, selection, copy, mouse selection
 - [x] Find in file with match count

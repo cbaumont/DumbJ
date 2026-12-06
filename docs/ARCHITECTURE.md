@@ -265,3 +265,6 @@ A save re-indexes the saved files into a new snapshot instead of rerunning the w
 
 ### 2026-12-06: The remaining editing basics join M5
 Multi-caret, occurrence selection, column selection, move statement, block comments, bracket auto-close, EditorConfig and encodings are part of M5 (BRIEF §9). Why: BRIEF §4 asks for them but no milestone scheduled them, and the owner chose M5 over a separate milestone.
+
+### 2026-12-06: Editing is off until the user turns it on
+Files open read-only; a per-project switch (`editing` in the project state) lets edits through, and every editor of a working-tree file follows it, including the right side of a diff. Library files, revisions and deleted files stay read-only either way. Why: DumbJ is for reading and reviewing, so a stray keystroke should not change a file that autosave would then write; the owner chose the default. The switch shares IntelliJ's `ToggleReadOnlyAttribute` id, which has no default shortcut; Ctrl+Alt+Shift+E clashes with Find Text in IntelliJ's keymaps, so it sits under the Ctrl+Alt+Shift+P chord beside the smart-mode switch.
