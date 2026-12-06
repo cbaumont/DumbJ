@@ -24,7 +24,7 @@ jobs:
           git gcc gcc-c++ clang cmake mold curl
           wayland-devel libxkbcommon-devel libxkbcommon-x11-devel libxcb-devel
           vulkan-loader-devel fontconfig-devel freetype-devel alsa-lib-devel
-          openssl-devel libzstd-devel
+          openssl-devel libzstd-devel zstd
 
       - uses: actions/checkout@v4
 
