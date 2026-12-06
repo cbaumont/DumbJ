@@ -54,7 +54,7 @@
 - [ ] Find Action
 - [~] Go to Declaration / Type Declaration / Implementation / Super Method / Test — Type Declaration in smart mode only; an exact target in a file with unsaved edits is placed by its text on disk; no Test
 - [~] Go to Implementation — project sources only, from supertypes in the index (best guess); no implementations inside libraries
-- [~] Library sources — Go to Declaration opens classes from Gradle/Maven source jars and the JDK `src.zip`, read in place, plus Kotlin top-level functions and properties (`println`, `listOf`) and Java static imports; overloads whose argument types are unknown end in a chooser; extension functions called on a value (`list.map`, `x.let`) are not found; no navigation inside library files, no decompiler
+- [~] Library sources — Go to Declaration opens classes from Gradle/Maven source jars and the JDK `src.zip`, read in place, plus Kotlin top-level functions and properties (`println`, `listOf`) and Java static imports; extension functions called on a value (`x?.let`, `s.uppercase()`); overloads, and extensions whose receiver type is unknown or only a supertype fits (`list.map`), end in a chooser; no navigation inside library files, no decompiler
 - [x] Find Usages / Show Usages — exact usages in smart mode have no read/write split
 - [~] Quick Definition / Quick Documentation — hover in smart mode, else the comment above the best-guess target; plain text (Markdown emphasis stripped, long lines cut), not selectable; cannot open targets in jars or revisions
 - [x] File Structure popup
