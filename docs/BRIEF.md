@@ -8,7 +8,7 @@ A fast, native desktop **text editor built for reading, navigating and reviewing
 
 It is **not an IDE**. Leave these out entirely: build systems, run/debug configurations, a debugger, project SDK setup, refactorings that rewrite code across files, code generation, and a plugin marketplace. Editing is supported and should feel good, but it comes second. The product exists to make it fast and pleasant to understand an unfamiliar codebase and to review changes to it.
 
-**Target platforms:** Fedora Linux (Workstation, GNOME, Wayland first, X11 second) is the only required target for v1. The architecture must not block **macOS** and **other Linux distributions** (Ubuntu/Debian, Arch; Flatpak and AppImage packaging) later. Windows is not planned, but don't make choices that rule it out without a good reason.
+**Target platforms:** Fedora Linux (Workstation, GNOME, Wayland first, X11 second) is the only required target for v1. The architecture must not block **macOS** and **other Linux distributions** (Ubuntu/Debian, Arch; AppImage packaging) later. Windows is not planned, but don't make choices that rule it out without a good reason.
 
 ## 2. Guiding principles
 
@@ -43,10 +43,10 @@ The stack is decided: **Rust + GPUI, native desktop**. Before writing feature co
 ### 4.1 Workspace and window layout (IDEA look and feel)
 
 - Open a folder or a git repository as a project. Remember recent projects, open tabs, splits, tool-window layout and caret positions per project.
-- IDEA-style layout: editor area with tabs and splits (vertical/horizontal, drag tabs between splits), **tool windows** docked left/right/bottom with stripe buttons, a navigation bar (breadcrumb of path → symbol), and a status bar (branch, line:col, encoding, line endings, indent, LSP/indexing status).
-- Tool windows for v1: **Project** (file tree with git status colours), **Structure**, **Find**, **Git** (log and branches), **Review** (PRs and comments), **Bookmarks**, **Problems** (LSP diagnostics, read-only), **Hierarchy**.
-- Distraction-free and "Hide all tool windows" modes.
-- Themes: the **default theme is Catppuccin Mocha** (https://catppuccin.com, MIT licence). Use the official palette from `catppuccin/palette` exactly; don't approximate the hex values. For syntax colours, follow Catppuccin's style guide and its official editor ports (e.g. `catppuccin/jetbrains`, `catppuccin/zed`) so code looks the way Catppuccin users expect. Map the palette onto every UI surface too: tool windows, popups, gutters, diff colours (added = green, removed = red, modified = blue/yellow on the base colour), review-comment threads, blame age gradient, search hits and usage highlights (read vs write). Check text contrast in the diff view and in popups. Also ship **Catppuccin Latte** as the light theme; follow the system dark/light setting by default, choosing between Mocha and Latte. Frappé and Macchiato are nice extras. Themes are data files (one palette file plus a mapping from semantic roles to palette colours), so other themes such as a Darcula-style one can be added later without code changes. Include the Catppuccin licence and credit in `THIRD_PARTY_LICENSES`.
+- IDEA-style layout: editor area with tabs and splits (vertical/horizontal, drag tabs between splits), **tool windows** docked left/right/bottom with stripe buttons and a status bar (with a breadcrumb of path → symbol) (branch, line:col, encoding, line endings, indent, LSP/indexing status).
+- Tool windows for v1: **Project** (file tree with git status colours), **Find**, **Git** (log), **Review** (PRs and comments), **Hierarchy**.
+- A "Hide all tool windows" mode.
+- Themes: the **default theme is Catppuccin Mocha** (https://catppuccin.com, MIT licence). Use the official palette from `catppuccin/palette` exactly; don't approximate the hex values. For syntax colours, follow Catppuccin's style guide and its official editor ports (e.g. `catppuccin/jetbrains`, `catppuccin/zed`) so code looks the way Catppuccin users expect. Map the palette onto every UI surface too: tool windows, popups, gutters, diff colours (added = green, removed = red, modified = blue/yellow on the base colour), review-comment threads, blame age gradient, search hits and usage highlights (read vs write). Check text contrast in the diff view and in popups. Also ship **Catppuccin Latte** as the light theme; follow the system dark/light setting by default, choosing between Mocha and Latte. Themes are data files (one palette file plus a mapping from semantic roles to palette colours), so other themes such as a Darcula-style one can be added later without code changes. Include the Catppuccin licence and credit in `THIRD_PARTY_LICENSES`.
 - Fonts: JetBrains Mono as the default (it is OFL-licensed, so it can be bundled), with ligatures on/off, line-height and size settings.
 - Don't copy JetBrains icons, logos or other proprietary assets. Recreate the *feel* with original or openly licensed icons (e.g. Lucide or Codicons, checking their licences).
 
@@ -58,11 +58,11 @@ The stack is decided: **Rust + GPUI, native desktop**. Before writing feature co
 - **Inlay hints** (parameter names, inferred types) when the language server provides them; can be toggled.
 - **Inline blame** for the caret line, plus a full **Annotate (git blame)** gutter that can be toggled, with age-based colouring and "annotate previous revision".
 - Sticky lines (the enclosing scopes pinned to the top while scrolling).
-- Indent guides, matching-bracket highlighting, rainbow brackets (optional), whitespace rendering, right-margin guide, soft wrap per file type.
+- Indent guides, matching-bracket highlighting, soft wrap per file type.
 - Code folding (tree-sitter folds), including "fold all comments / imports".
 - **Highlight usages of the symbol at the caret** within the file, with distinct read/write colours.
 - Minimap/scrollbar marks for errors, search hits, usages, changes and review comments.
-- Hover popups for quick documentation and definition preview.
+- Quick Documentation and Quick Definition popups from the keyboard (no mouse hover).
 - Editing basics: multi-caret, column selection, **Extend/Shrink selection** (syntax-aware via tree-sitter), comment toggle, move line/statement, duplicate/delete line, undo/redo with history grouping, auto-indent, EditorConfig support, and file encodings and line-ending detection. No autocomplete is needed in v1; LSP completion can be a later, opt-in feature.
 
 ### 4.3 Navigation (the heart of the product)
@@ -74,14 +74,13 @@ All of these are popups in the IDEA style: fuzzy matching with CamelHump / initi
 - **Go to Declaration/Definition**, Go to Type Declaration, Go to Implementation(s), Go to Super Method, Go to Test (by naming convention, configurable).
 - **Find Usages** (a tool window grouped by file/directory, with read/write filters and preview) and **Show Usages** (an inline popup).
 - **Quick Definition** (peek) and **Quick Documentation** popups.
-- **File Structure** popup (filterable outline of the current file) and the Structure tool window.
+- **File Structure** popup (filterable outline of the current file).
 - **Call Hierarchy** and **Type Hierarchy** (LSP when available) in the Hierarchy tool window.
 - **Navigate Back / Forward** across files (a proper navigation history like IDEA's, not just the last edit).
 - **Recent Files**, **Recent Locations** (with code snippets), **Last Edit Location**, and a **Switcher** (Ctrl+Tab).
 - **Find in Files / Replace in Files**: regex, case, whole-word, file mask, scope (project, directory, changed files, PR files), results with preview, and keyboard navigation through hits.
 - **Bookmarks**: anonymous and mnemonic (0–9, A–Z), with descriptions and a Bookmarks tool window. Stored per project.
 - **Copy Reference** / Copy Path / Copy permalink (a GitHub/GitLab URL to the line or range at the current commit).
-- Navigation bar (Alt+Home) to jump through the folder → file → symbol hierarchy.
 
 ### 4.3.1 Dumb navigation (tree-sitter) and smart navigation (LSP)
 
@@ -100,11 +99,11 @@ The dumb engine is the main engine, not a fallback. Make it as good as it can be
 ### 4.4 Version control and local review
 
 - Git log tool window: graph, filters (branch, author, path, date, text), commit details, and the files changed by each commit.
-- Branch popup: view and switch branches, compare branch with the current one, compare with the merge base.
+- Branch popup: view and switch branches; compare branches through a local review.
 - **Diff viewer** (central to the product):
-  - Side-by-side and unified modes, with word/character-level highlighting.
+  - Side by side, with word/character-level highlighting.
   - Syntax highlighting **and full navigation work inside diffs**: Go to Declaration, Find Usages and the rest all work from either side.
-  - Ignore whitespace / line-ending options, collapse unchanged regions, and sync scrolling.
+  - Ignore whitespace / line-ending options and sync scrolling.
   - Next/previous difference, and next/previous file in a multi-file diff.
   - Diff of: working tree vs HEAD, any two commits, branch vs branch, branch vs merge base, staged vs unstaged, and any file vs clipboard.
 - **Local review mode:** pick a base and a head (branch, commit or range) and get a "changes" tree on the left and the diff on the right. Track **viewed/unviewed** per file (reset automatically when a file changes again), and write local review notes on lines or ranges (exportable as Markdown).
@@ -126,8 +125,8 @@ The dumb engine is the main engine, not a fallback. Make it as good as it can be
 
 ### 4.6 Settings and keymap
 
-- A settings UI (searchable, IDEA-style) backed by the TOML files.
-- **Keymap editor:** search actions by name or by pressing a shortcut, find conflicts, two-stroke shortcuts (e.g. `Ctrl+K, Ctrl+C`), and import/export.
+- Settings are TOML files, reloaded live; common toggles are actions. No settings UI.
+- Remapping is a user keymap file in the IntelliJ XML format below. No keymap editor.
 - Built-in keymaps: **macOS For All** as the default on Linux, **IntelliJ macOS** as the default on macOS, and **IntelliJ Default (GNOME/XWin)** as an option on Linux. VS Code and Emacs-ish keymaps can come later.
 - Keymaps are data files using an **IntelliJ-compatible keymap XML format** (`<keymap name parent>` / `<action id>` / `<keyboard-shortcut first-keystroke second-keystroke>` / `<mouse-shortcut>`), with `parent` inheritance resolved on load. Users can import a keymap exported from their own IDEA install.
 - Every command is a named **action** in one registry (id, name, default shortcuts per platform, context/when-clause). Menus, Find Action, the keymap and the command palette all read from this registry.
@@ -187,12 +186,12 @@ It takes IntelliJ's macOS keymap and rebinds it so it never uses the ⌘ key. Mo
 
 Every action below must be implemented and must take its shortcut from the resolved keymap:
 
-- **Search & go to:** Search Everywhere [`SearchEverywhere`], Find Action [`GotoAction`], Go to Class [`GotoClass`], Go to File [`GotoFile`], Go to Symbol [`GotoSymbol`], Go to Line [`GotoLine`], Recent Files [`RecentFiles`], Recent Locations [`RecentLocations`], Switcher [`Switcher`].
-- **Code navigation:** Go to Declaration [`GotoDeclaration`], Go to Type Declaration [`GotoTypeDeclaration`], Go to Implementation [`GotoImplementation`], Go to Super Method [`GotoSuperMethod`], Go to Test [`GotoTest`], Find Usages [`FindUsages`], Show Usages [`ShowUsages`], Highlight Usages in File [`HighlightUsagesInFile`], Quick Definition [`QuickImplementations`], Quick Documentation [`QuickJavaDoc`], Parameter Info [`ParameterInfo`], File Structure [`FileStructurePopup`], Type Hierarchy [`TypeHierarchy`], Call Hierarchy [`CallHierarchy`], Back / Forward [`Back`, `Forward`], Last Edit Location [`JumpToLastChange`], Navigation Bar [`ShowNavBar`], Select In [`SelectIn`], Next / Previous Error [`GotoNextError`, `GotoPreviousError`], Jump to Source [`EditSource`].
-- **Find:** Find / Replace [`Find`, `Replace`], Find Next / Previous [`FindNext`, `FindPrevious`], Find in Files / Replace in Files [`FindInPath`, `ReplaceInPath`].
+- **Search & go to:** Search Everywhere [`SearchEverywhere`], Find Action [`GotoAction`], Go to Class [`GotoClass`], Go to File [`GotoFile`], Go to Symbol [`GotoSymbol`], Go to Line [`GotoLine`], Recent Files [`RecentFiles`], Recent Locations [`RecentLocations`].
+- **Code navigation:** Go to Declaration [`GotoDeclaration`], Go to Type Declaration [`GotoTypeDeclaration`], Go to Implementation [`GotoImplementation`], Go to Super Method [`GotoSuperMethod`], Find Usages [`FindUsages`], Show Usages [`ShowUsages`], Quick Definition [`QuickImplementations`], Quick Documentation [`QuickJavaDoc`], File Structure [`FileStructurePopup`], Type Hierarchy [`TypeHierarchy`], Call Hierarchy [`CallHierarchy`], Back / Forward [`Back`, `Forward`], Select In [`SelectIn`], Next / Previous Error [`GotoNextError`, `GotoPreviousError`].
+- **Find:** Find / Replace [`Find`, `Replace`], Find Next / Previous [`FindNext`, `FindPrevious`], Find in Files [`FindInPath`].
 - **Bookmarks:** [`ToggleBookmark`, `ToggleBookmarkWithMnemonic`, `ShowBookmarks`, `GotoBookmark0`…`GotoBookmark9`].
 - **Selection & editing:** Extend / Shrink Selection [`EditorSelectWord`, `EditorUnSelectWord`], Add / Remove Next Occurrence [`SelectNextOccurrence`, `UnselectPreviousOccurrence`], Select All Occurrences [`SelectAllOccurrences`], Clone Caret Above / Below [`EditorCloneCaretAbove`, `EditorCloneCaretBelow`], Column Mode [`EditorToggleColumnMode`], Line / Block Comment [`CommentByLineComment`, `CommentByBlockComment`], Duplicate / Delete Line [`EditorDuplicate`, `EditorDeleteLine`], Move Statement / Line [`MoveStatementUp`, `MoveStatementDown`, `MoveLineUp`, `MoveLineDown`], Folding [`ExpandRegion`, `CollapseRegion`, `ExpandAllRegions`, `CollapseAllRegions`].
-- **Windows & tabs:** Close Tab [`CloseContent`], Previous / Next Tab [`PreviousTab`, `NextTab`], tool windows [`ActivateProjectToolWindow`, `ActivateFindToolWindow`, `ActivateStructureToolWindow`, `ActivateVersionControlToolWindow`, `ActivateBookmarksToolWindow`, `ActivateProblemsViewToolWindow`], Hide All Tool Windows [`HideAllWindows`], Jump to Last Tool Window [`JumpToLastWindow`], Settings [`ShowSettings`].
+- **Windows & tabs:** Close Tab [`CloseContent`], Previous / Next Tab [`PreviousTab`, `NextTab`], tool windows [`ActivateProjectToolWindow`, `ActivateFindToolWindow`, `ActivateVersionControlToolWindow`], Hide All Tool Windows [`HideAllWindows`], Jump to Last Tool Window [`JumpToLastWindow`].
 - **VCS & diff:** Next / Previous Change Marker [`VcsShowNextChangeMarker`, `VcsShowPrevChangeMarker`], Rollback Lines [`Vcs.RollbackChangedLines`], Show Diff [`Compare.SameVersion` / `ShowDiff`, whichever the keymap uses], Next / Previous Difference [`NextDiff`, `PreviousDiff`], VCS Quick List [`Vcs.QuickListPopupAction`], Recent Changes [`RecentChanges`], Annotate [`Annotate`], Copy Reference [`CopyReference`].
 
 Some action IDs above may be slightly off or may have been renamed in newer IntelliJ versions. Use the IDs that actually appear in the vendored XML and record any differences in `action-id-map.toml`.
@@ -201,7 +200,7 @@ Some action IDs above may be slightly off or may have been renamed in newer Inte
 
 ### 6.3 Fedora/GNOME conflicts
 
-A macOS-style keymap on GNOME has some known clashes. Examples: Ctrl+Alt+Left/Right (Navigate Back/Forward in some IntelliJ keymaps) can clash with workspace switching depending on GNOME settings; Alt+F7/Alt+F8 (move/resize window on older or custom GNOME setups); Alt+` (GNOME's "switch windows of an application"); and Ctrl+Alt+Shift combinations used by extensions. On first launch, read the active GNOME keybindings (`gsettings get org.gnome.desktop.wm.keybindings …`, `org.gnome.mutter.*`, `org.gnome.shell.keybindings`), compare them with the resolved keymap, and show a one-time dialog. The dialog lists the conflicts and offers to (a) show the `gsettings` commands that free them, or (b) rebind the clashing actions in DumbJ. Never change system settings without permission. Use the same mechanism later for macOS system shortcuts and for KDE.
+A stock Fedora GNOME takes some shortcuts before the app sees them (Ctrl+Alt+F1…F12, Ctrl+Alt+Shift+Up/Down, Alt+Space and others). The Linux keymap gives every action that loses its shortcut this way a second one, and a test checks the keymap against a vendored list of stock Fedora GNOME shortcuts. No conflict dialog, and never change system settings.
 
 ## 7. Non-functional requirements
 
@@ -278,10 +277,11 @@ Do one milestone at a time. At the end of each, give me: a summary, how to run i
 3. **M2 — Git and local review:** gutter markers, blame/annotate, log, file history, the diff viewer with full (dumb) navigation inside diffs, local review mode with viewed tracking and local notes.
 4. **M3 — GitHub review:** auth, PR list, PR checkout, inline threads, pending reviews, suggestions, submit, viewed sync, checks. At this point DumbJ is a complete review tool without any language server.
 5. **M4 — Smart mode (LSP):** client, jdtls and kotlin-lsp presets with JDK/project auto-detection, exact Go to Declaration/Implementation/Type, Find/Show Usages, Quick Definition/Docs, hierarchies, inlay hints, semantic tokens, read-only diagnostics, exact/best-guess labelling, and the fallback to dumb results when the server is slow.
-6. **M5 — Polish and packaging**, in three parts with a review stop after each (details in the ARCHITECTURE.md Decision "M5 split into M5a, M5b and M5c"):
+6. **M5 — Polish and packaging**, in three parts with a review stop after each:
    - **M5a, polish:** Find Action, keyboard-only and cancellation gaps, settings file reloaded live, Catppuccin Latte with system dark/light, user keymap file and keymap choice, GNOME clash fixes in the keymap, session restore and recent projects, bracket matching, Annotate commit popup, Select In, scrollbar marks, Copy Reference, change marker popup.
    - **M5b, editing:** move statement, block comments, bracket auto-close, EditorConfig, Replace in file, non-UTF-8 files, then multi-caret, occurrence selection, Clone Caret and column selection.
    - **M5c, performance and packaging:** benchmarks against the budgets, fuzzing, RPM for Fedora, and a macOS build that compiles and runs in CI (no polish needed yet).
+   - **Dropped (owner, 2026-12-06):** settings UI, keymap editor, Flatpak, Catppuccin Frappé and Macchiato, GNOME conflict dialog, Structure, Bookmarks and Problems tool windows, navigation bar, whitespace rendering, right margin, rainbow brackets, distraction-free mode, mouse hover popups, Highlight Usages in File, Last Edit Location, Parameter Info, Jump to Source, Git branches pane, unified diff, collapsing unchanged diff regions.
 7. **M6 — Tier 2 languages:** resolvers and LSP presets for the Tier 2 languages (Section 5.3), in an order to be agreed.
 8. **Later:** GitLab, more keymaps, AppImage/.deb, macOS polish and signing, editor splits, Go to Test, indent guides, soft wrap, Switcher, Replace in Files.
 
@@ -290,6 +290,5 @@ Do one milestone at a time. At the end of each, give me: a summary, how to run i
 - If something in this brief is ambiguous or seems wrong, list your assumptions at the start of the milestone and continue. Stop and ask only for decisions that would be expensive to reverse (stack, storage format, public config format).
 - Write tests alongside features: unit tests for the core crates, golden tests for tree-sitter queries, integration tests against fixture git repos, and a mock GitHub server for the review flow.
 - Keep `docs/FEATURES.md` as a terse checklist: one line per feature from Section 4 and per action from Section 6.2, with a status (`[x]` done, `[~]` partial, `[ ]` not started) and at most a few words of note. No prose.
-- Keep the "Current milestone" line in `CLAUDE.md` up to date.
-- **Docs to maintain by hand: only `CLAUDE.md`, `docs/ARCHITECTURE.md` and `docs/FEATURES.md`.** `docs/KEYMAP.md` and `THIRD_PARTY_LICENSES` are generated. Don't create a CHANGELOG (git history and the milestone summaries cover it until the first release) or any other docs unless I ask.
+- **Docs to maintain by hand: only this brief, `CLAUDE.md`, `docs/ARCHITECTURE.md` and `docs/FEATURES.md`, each fact in one of them.** Scope and the plan live here, edited in place; design choices in the Decisions; what works in FEATURES.md; how to work in `CLAUDE.md`. Reasons for a scope change go in the commit message. `docs/KEYMAP.md` and `THIRD_PARTY_LICENSES` are generated. Don't create a CHANGELOG (git history and the milestone summaries cover it until the first release) or any other docs unless I ask.
 - Prefer fewer, well-finished features over many half-working ones. A navigation action that is sometimes wrong is worse than one that is missing.

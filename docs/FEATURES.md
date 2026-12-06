@@ -6,18 +6,14 @@
 - [~] Open a folder as a project — CLI path, Open Folder; per-project state (recent files, bookmarks, review, drafts) is kept; no recent-projects list, layout not saved
 - [~] Editor tabs — open, close, next/previous; no splits or drag
 - [~] Tool windows with stripe — Project, Review, Pull Requests (left stripe, with tooltips; drag the edge to resize, width kept per project); Git, Find and Hierarchy below; no docking choice
-- [ ] Navigation bar
 - [~] Status bar — breadcrumb, branch, line:col, language
 - [~] Project tool window — tree with git status colours on files; folders are not coloured
-- [ ] Structure tool window
 - [x] Find tool window — Find Usages and Find in Files results, grouped by file
-- [~] Git tool window — log only; no branches pane
+- [x] Git tool window — log
 - [x] Menu bar — File, Edit, View, Navigate, Git, Review: every window action with its shortcut; Main Menu (Alt+Backslash) and Context Menu (Menu key) open them from the keyboard
 - [x] Review tool window — the changed files of a local review as a folder tree (Alt+0); Pull Requests has its own (Alt+8)
-- [ ] Bookmarks tool window
-- [ ] Problems tool window
 - [~] Hierarchy tool window — below the editor; no docking choice
-- [~] Hide all tool windows; no distraction-free mode
+- [x] Hide all tool windows
 - [x] Catppuccin Mocha theme, as data files
 - [~] Catppuccin Latte — loads and is tested; not selectable, no system dark/light
 - [~] JetBrains Mono bundled, ligatures off; no font settings
@@ -34,11 +30,10 @@
 - [~] Diagnostics (LSP) — underlines, message at the caret in the status bar, F2 / Shift+F2; hints left out; no gutter or scrollbar marks
 - [~] Inline blame / Annotate — gutter column with date and author at HEAD, edited lines blank; no age colouring, no popup with the commit, no inline (end-of-line) blame
 - [x] Sticky lines
-- [ ] Indent guides, bracket matching, whitespace, right margin, soft wrap
+- [ ] Indent guides, bracket matching, soft wrap
 - [~] Code folding — no "fold all comments" action
 - [x] Highlight usages at caret
 - [~] Scrollbar — draggable thumb; no marks
-- [ ] Hover popups — no mouse hover; Quick Documentation is Ctrl+J
 - [~] Editing — typing (IME), undo/redo with typing groups, Enter with auto-indent, Tab/Shift+Tab, cut/paste, duplicate/delete/move line, line comments; no multi-caret, column selection, move statement, block comments, bracket auto-close, EditorConfig or encodings other than UTF-8; navigation in an edited file uses its index entry from the last save
 - [x] Autosave — atomic; on tab switch, focus loss, close, quit and 15 s idle
 - [x] Editing switch — off by default, per project: a Read-only / Editing button at the right of the status bar, Edit ▸ Toggle Editing, Ctrl+Alt+Shift+P, E; a refused keystroke says how to turn it on; turning it off saves unsaved edits
@@ -52,7 +47,7 @@
 - [x] Go to File / Class / Symbol
 - [x] Go to Line:Column
 - [ ] Find Action
-- [~] Go to Declaration / Type Declaration / Implementation / Super Method / Test — Type Declaration in smart mode only; an exact target in a file with unsaved edits is placed by its text on disk; no Test
+- [~] Go to Declaration / Type Declaration / Implementation / Super Method — Type Declaration in smart mode only; an exact target in a file with unsaved edits is placed by its text on disk
 - [~] Go to Implementation — project sources only, from supertypes in the index (best guess); no implementations inside libraries
 - [~] Library sources — Go to Declaration opens classes from Gradle/Maven source jars and the JDK `src.zip`, read in place, plus Kotlin top-level functions and properties (`println`, `listOf`) and Java static imports; extension functions called on a value (`x?.let`, `s.uppercase()`); overloads, and extensions whose receiver type is unknown or only a supertype fits (`list.map`), end in a chooser; no navigation inside library files, no decompiler
 - [x] Find Usages / Show Usages — exact usages in smart mode have no read/write split
@@ -60,11 +55,10 @@
 - [x] File Structure popup
 - [~] Call Hierarchy / Type Hierarchy — exact from the server with callers and callees, class hierarchy and supertypes; dumb mode has callers and the class hierarchy only; call sites are not listed per caller; Call Hierarchy cannot be cancelled
 - [x] Navigate Back / Forward
-- [~] Recent Files, Recent Locations — per project, kept in the state dir; no Last Edit Location or Switcher
-- [~] Find in Files — regex, case, whole word, file mask, directory scope, gitignore; toggles are mouse-only; no Replace in Files
+- [x] Recent Files, Recent Locations — per project, kept in the state dir
+- [~] Find in Files — regex, case, whole word, file mask, directory scope, gitignore; toggles are mouse-only
 - [~] Bookmarks — anonymous and mnemonic, gutter markers, list popup, kept per project in the state dir; no tool window
 - [~] Copy Reference / Path / permalink — Copy Permalink in a review only
-- [ ] Navigation bar jump
 
 ## 4.3.1 Dumb and smart navigation
 - [x] Scope-aware resolution
@@ -83,7 +77,7 @@
 - [~] Change markers — added/modified/deleted against HEAD, Next/Previous Change, Rollback Lines; no marker popup with the old text
 - [~] Git log tool window — graph (lanes, no compaction), ref labels, filter field (`text`, `author:`, `path:`, `branch:`, `since:`, `until:`, `lines:`), commit message and changed files, Enter opens a file's diff against the first parent; first 2000 commits; dates in UTC
 - [~] Branch popup — local and remote-tracking branches with a filter, checkout, fetch; no compare with current branch or merge base (use Start Review with `branch...`)
-- [~] Diff viewer — side by side against HEAD from the Project tree, word-level highlighting, next/previous difference, ignore whitespace (mouse-only), synchronised scrolling, editable right side, any two revisions through a review, next/previous file within a review; no unified view or collapse unchanged; the base side navigates in the working-tree index
+- [~] Diff viewer — side by side against HEAD from the Project tree, word-level highlighting, next/previous difference, ignore whitespace (mouse-only), synchronised scrolling, editable right side, any two revisions through a review, next/previous file within a review; the base side navigates in the working-tree index
 - [~] Local review mode — opening Review with none in progress reviews uncommitted changes against HEAD; Start Review takes `base`, `base..head` or `base...head` (merge base) with branch suggestions; changed-file list on the left, diff on the right; F7/Shift+F7 continue into the next/previous file; viewed tracking that resets when a file's head content changes; single-line notes on a line or selection of either side, marked in the gutter, shown in the status bar and copied as Markdown; one review is remembered per project and not reopened on start
 - [x] File history — Show History and Show History for Selection, in the Git tool window
 - [x] Checkout / fetch — checkout saves every file first and refuses when git would overwrite local changes; fetch prunes and never prompts for credentials
@@ -101,8 +95,6 @@
 - [x] Pending comments survive restart — drafts in the project state until GitHub confirms; then GitHub's pending review holds them
 
 ## 4.6 Settings and keymap
-- [ ] Settings UI
-- [ ] Keymap editor
 - [~] Built-in keymaps — macOS For All (Linux), IntelliJ macOS; not selectable
 - [x] IntelliJ keymap XML loader with parent inheritance
 - [x] Action registry
@@ -119,33 +111,26 @@ Search & go to
 - [x] GotoLine
 - [x] RecentFiles
 - [x] RecentLocations
-- [ ] Switcher
 
 Code navigation
 - [x] GotoDeclaration
 - [~] GotoTypeDeclaration — smart mode only
 - [x] GotoImplementation
 - [x] GotoSuperMethod
-- [ ] GotoTest
 - [x] FindUsages
 - [x] ShowUsages
-- [ ] HighlightUsagesInFile
 - [~] QuickImplementations — Quick Definition, plain text
 - [~] QuickJavaDoc — plain text
-- [ ] ParameterInfo
 - [x] FileStructurePopup
 - [x] TypeHierarchy
 - [~] CallHierarchy — callees in smart mode only
 - [x] Back
 - [x] Forward
-- [ ] JumpToLastChange
-- [ ] ShowNavBar
 - [ ] SelectIn
 - [x] GotoNextError — F2, through server diagnostics
 - [x] GotoPreviousError — Shift+F2
 - [x] MethodDown — Ctrl+Alt+Down; every declaration, including fields and properties
 - [x] MethodUp — Ctrl+Alt+Up
-- [ ] EditSource
 
 Find
 - [x] Find
@@ -153,7 +138,6 @@ Find
 - [x] FindNext
 - [x] FindPrevious
 - [x] FindInPath
-- [ ] ReplaceInPath
 
 Bookmarks
 - [x] ToggleBookmark
@@ -185,13 +169,9 @@ Windows & tabs
 - [x] NextTab
 - [x] ActivateProjectToolWindow
 - [~] ActivateFindToolWindow — available once Find Usages has produced results
-- [ ] ActivateStructureToolWindow
 - [x] ActivateVersionControlToolWindow — the Git tool window
-- [ ] ActivateBookmarksToolWindow
-- [ ] ActivateProblemsViewToolWindow
 - [x] HideAllWindows
 - [ ] JumpToLastWindow
-- [ ] ShowSettings
 
 VCS & diff
 - [x] VcsShowNextChangeMarker

@@ -5,9 +5,9 @@ A fast, native, keyboard-first **code reading and code review editor** with Inte
 Full spec: `docs/BRIEF.md`. Where it conflicts with the Decisions in `docs/ARCHITECTURE.md`, the Decisions win. Read the sections relevant to your current task, not the whole file every time.
 
 ## Current milestone
-M5a: Polish (BRIEF §9, split in the 2026-12-06 Decision into M5a polish, M5b editing, M5c performance and packaging), **not started**; the editing switch is done (2026-12-06; the owner asked for it alone). M0 to M4 are complete (M4, smart mode, on 2026-11-17). At each milestone end write the review package (summary, run instructions, test status, known gaps, screenshots) and push; the owner asked on 2026-11-15 not to be asked for approval between milestones unless strictly necessary, so then continue with the next one.
+M5a (BRIEF §9). At each milestone end write the review package (summary, run instructions, test status, known gaps, screenshots) and push; the owner asked on 2026-11-15 not to be asked for approval between milestones unless strictly necessary, so then continue with the next one.
 
-Where things stand: what works and every known gap are in `docs/FEATURES.md`; designs and the reasons behind them are the dated Decisions in `docs/ARCHITECTURE.md`; history is in `git log`.
+Where things stand: scope and the plan are in `docs/BRIEF.md`; what works and every known gap in `docs/FEATURES.md`; designs and their reasons in the dated Decisions in `docs/ARCHITECTURE.md`; history in `git log`.
 
 ## Live checks
 - Language servers: `~/.cache/dumbj-dev/lsp/bin` holds `jdtls` and `kotlin-lsp` (links into the unpacked downloads next to it); put it first on `PATH` for the run only (the owner authorised running them on 2026-11-17). kotlin-lsp needs about 50 s for its first Gradle import of `set-the-play-core`.
@@ -44,9 +44,10 @@ Rust comes from rustup (`~/.cargo/bin` must be on `PATH`); the toolchain is pinn
 - GitHub threads check: `cargo run -p dumbj-review --example threads -- <remote-url> <number>`
 - Scroll benchmark: `DUMBJ_SCROLL_BENCHMARK=1 cargo run --release -- <file>`
 
-## Docs (only these are maintained by hand)
-- `docs/ARCHITECTURE.md`: crate map, threading, and a dated **Decisions** section.
+## Docs (only these are maintained by hand, each fact in one of them)
+- `docs/BRIEF.md`: scope and the milestone plan, edited in place; the reason for a change goes in the commit message.
+- `docs/ARCHITECTURE.md`: crate map, threading, and a dated **Decisions** section for design choices still in force.
 - `docs/FEATURES.md`: a terse `[x]` / `[~]` / `[ ]` checklist mapped to BRIEF §4 and §6.2.
-- This file: keep "Current milestone" and "Commands" up to date.
+- This file: how to work; keep the milestone name and "Commands" up to date.
 
 Generated, never edit by hand: `docs/KEYMAP.md`, `THIRD_PARTY_LICENSES`. No CHANGELOG before the first release.
