@@ -85,28 +85,27 @@ impl Workspace {
         self.state.editing = on;
         self.editing.set(on);
         self.save_project_state(cx);
-        self.status_message = Some(
-            if on {
-                "Editing is on for this project"
-            } else {
-                "Editing is off for this project"
-            }
-            .to_owned(),
-        );
+        let state = if on { "on" } else { "off" };
+        self.status_message = Some(format!("Editing is {state} for this project"));
         cx.notify();
     }
 
     pub(super) fn render_editing_button(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let on = self.state.editing;
-        let (icon, label, role) = if on {
-            ("icons/pencil.svg", "Editing", UiRole::Warning)
+        let (icon, label, role, title) = if on {
+            (
+                "icons/pencil.svg",
+                "Editing",
+                UiRole::Warning,
+                "Turn editing off",
+            )
         } else {
-            ("icons/lock.svg", "Read-only", UiRole::Text)
-        };
-        let title = if on {
-            "Turn editing off"
-        } else {
-            "Turn editing on"
+            (
+                "icons/lock.svg",
+                "Read-only",
+                UiRole::Text,
+                "Turn editing on",
+            )
         };
         div()
             .id("editing-toggle")

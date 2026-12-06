@@ -1278,15 +1278,10 @@ impl Workspace {
 
     fn render_stripe(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let button = |id: &'static str, icon: &'static str, tool: LeftTool| {
-            let action = match tool {
-                LeftTool::Project => Action::ActivateProjectToolWindow,
-                LeftTool::Review => Action::ActivateReviewToolWindow,
-                LeftTool::Pulls => Action::PullRequests,
-            };
-            let title = match tool {
-                LeftTool::Project => "Project",
-                LeftTool::Review => "Review",
-                LeftTool::Pulls => "Pull Requests",
+            let (action, title) = match tool {
+                LeftTool::Project => (Action::ActivateProjectToolWindow, "Project"),
+                LeftTool::Review => (Action::ActivateReviewToolWindow, "Review"),
+                LeftTool::Pulls => (Action::PullRequests, "Pull Requests"),
             };
             let active = self.project_window == ToolWindowState::Visible && self.left_tool == tool;
             let icon_role = if active {
