@@ -14,6 +14,8 @@ pub struct LibraryFunction {
     pub scopes: Vec<Vec<String>>,
     /// `None` when the reference is not called.
     pub call: Option<Vec<LibraryArgument>>,
+    /// The value before the dot, which an extension must accept; `None` without one.
+    pub receiver: Option<ArgumentKind>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -43,11 +45,24 @@ const SCALAR_SUPERTYPES: &[&str] = &[
     "Object",
 ];
 
+/// `T` or `R` in the standard library's generic signatures.
+fn is_type_parameter(simple: &str) -> bool {
+    let mut chars = simple.chars();
+    chars.next().is_some_and(|c| c.is_ascii_uppercase()) && chars.all(|c| c.is_ascii_digit())
+}
+
 fn type_fit(argument: &ArgumentKind, parameter: &Parameter) -> Fit {
-    let Some(written) = &parameter.type_name else {
-        return Fit::Maybe;
-    };
+    parameter
+        .type_name
+        .as_deref()
+        .map_or(Fit::Maybe, |written| written_fit(argument, written))
+}
+
+fn written_fit(argument: &ArgumentKind, written: &str) -> Fit {
     let simple = simple_name(written);
+    if is_type_parameter(simple) {
+        return Fit::Maybe;
+    }
     let unless = |ruled_out: bool| if ruled_out { Fit::No } else { Fit::Maybe };
     match argument {
         ArgumentKind::Unknown => Fit::Maybe,
@@ -125,12 +140,15 @@ impl LibraryFunction {
                 self.call.is_none() || symbol(candidate).kind == SymbolKind::Function
             })
             .collect();
-        if kept
-            .iter()
-            .any(|candidate| symbol(candidate).receiver.is_none())
-        {
-            kept.retain(|candidate| symbol(candidate).receiver.is_none());
-        }
+        let receiver_fit = |candidate: &T| match (&self.receiver, &symbol(candidate).receiver) {
+            (None, None) => Fit::Exact,
+            (Some(receiver), Some(written)) => written_fit(receiver, written),
+            (Some(_), None) => Fit::No,
+            (None, Some(_)) => Fit::Maybe,
+        };
+        kept.retain(|candidate| receiver_fit(candidate) != Fit::No);
+        let best = kept.iter().map(&receiver_fit).max();
+        kept.retain(|candidate| Some(receiver_fit(candidate)) == best);
         let expect = |candidate: &T| symbol(candidate).platform == Some(Platform::Expect);
         if kept.iter().any(|candidate| !expect(candidate)) {
             kept.retain(|candidate| !expect(candidate));
@@ -216,6 +234,7 @@ mod tests {
         LibraryFunction {
             name: "println".to_owned(),
             scopes: Vec::new(),
+            receiver: None,
             call: Some(
                 kinds
                     .iter()
@@ -270,6 +289,40 @@ mod tests {
         );
         let project = chosen(&call(&[ArgumentKind::Project]));
         assert_eq!(project, ["(Any)", "(CharArray)"]);
+    }
+
+    #[test]
+    fn a_receiver_picks_extensions_and_prefers_its_own_type() {
+        let extension = |receiver: Option<&str>| Symbol {
+            receiver: receiver.map(str::to_owned),
+            ..function(&[])
+        };
+        let candidates = || {
+            [None, Some("T"), Some("String"), Some("Int")]
+                .map(extension)
+                .to_vec()
+        };
+        let on = |receiver: ArgumentKind| {
+            let function = LibraryFunction {
+                receiver: Some(receiver),
+                ..call(&[])
+            };
+            function
+                .select(candidates(), |symbol| symbol)
+                .into_iter()
+                .map(|symbol| symbol.receiver.unwrap_or_default())
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(on(ArgumentKind::Library("String".to_owned())), ["String"]);
+        assert_eq!(
+            on(ArgumentKind::Library("Boolean".to_owned())),
+            ["T"],
+            "a scalar is no other scalar, but fits a type parameter"
+        );
+        assert_eq!(on(ArgumentKind::Project), ["T"]);
+        assert_eq!(on(ArgumentKind::Unknown), ["T", "String", "Int"]);
+        let plain = call(&[]).select(candidates(), |symbol| symbol);
+        assert_eq!(plain.len(), 1, "without a receiver, extensions give way");
     }
 
     #[test]

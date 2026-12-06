@@ -786,10 +786,11 @@ fn unresolved_kotlin_names_may_be_top_level_library_declarations() {
         [ArgumentKind::Project],
         "a project type as the argument"
     );
+    let let_call = function("src/main/kotlin/freight/Scopes.kt", "ledger?.le§t {").unwrap();
     assert_eq!(
-        function("src/main/kotlin/freight/Scopes.kt", "it.na§me }"),
-        None,
-        "qualified names are members, not top-level"
+        (let_call.name.as_str(), let_call.receiver),
+        ("let", Some(ArgumentKind::Project)),
+        "a qualified call may be an extension on a project type"
     );
     assert_eq!(
         function(

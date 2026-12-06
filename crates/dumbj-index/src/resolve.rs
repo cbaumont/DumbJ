@@ -2015,12 +2015,17 @@ impl Lookup<'_> {
                 name: reference.name.clone(),
                 scopes: vec![vec![package]],
                 call: None,
+                receiver: None,
             });
         }
-        if reference.qualifier.is_some() || reference.role == ReferenceRole::Type {
+        if reference.role == ReferenceRole::Type {
             return None;
         }
         let at = reference.range.start;
+        let receiver = reference
+            .qualifier
+            .as_ref()
+            .map(|qualifier| self.library_kind(self.receiver(qualifier, at, 0)));
         let call = reference
             .arguments
             .as_ref()
@@ -2046,6 +2051,7 @@ impl Lookup<'_> {
                 name: name.to_owned(),
                 scopes: vec![vec![package.to_owned()]],
                 call,
+                receiver,
             });
         }
         let own = facts
@@ -2064,11 +2070,16 @@ impl Lookup<'_> {
             name: reference.name.clone(),
             scopes: vec![vec![own], wildcards, implicit],
             call,
+            receiver,
         })
     }
 
     fn library_argument(&self, value: &Qualifier, at: ByteOffset) -> ArgumentKind {
-        match self.argument_type(value, at, 1) {
+        self.library_kind(self.argument_type(value, at, 1))
+    }
+
+    fn library_kind(&self, value: Receiver) -> ArgumentKind {
+        match value {
             Receiver::Function => ArgumentKind::Lambda,
             Receiver::External(name) => ArgumentKind::Library(name),
             Receiver::Types(types)
@@ -2085,8 +2096,9 @@ impl Lookup<'_> {
     }
 }
 
-/// A top-level declaration of a Kotlin library that a reference the project does not
-/// declare may mean; `None` outside Kotlin and for qualified references.
+/// A top-level declaration of a Kotlin library, or an extension for a qualified
+/// reference, that a reference the project does not declare may mean; `None` outside
+/// Kotlin.
 #[must_use]
 pub fn library_function(site: Site<'_>, offset: ByteOffset) -> Option<LibraryFunction> {
     let reference = site.tree.reference_at(site.buffer, offset)?;
