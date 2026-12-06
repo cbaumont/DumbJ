@@ -508,10 +508,12 @@ impl Workspace {
             right.update(cx, |editor, cx| editor.set_diff_marks(marks, cx));
         }
         if let Some(hunk) = diff.hunks.first().filter(|_| first && active) {
-            #[expect(clippy::cast_precision_loss, reason = "a line number")]
-            let top = hunk.new.start.saturating_sub(CONTEXT_LINES) as f64;
+            #[expect(clippy::cast_precision_loss, reason = "line numbers")]
+            let (top, opposite) = (
+                hunk.new.start.saturating_sub(CONTEXT_LINES) as f64,
+                hunk.old.start.saturating_sub(CONTEXT_LINES) as f64,
+            );
             right.update(cx, |editor, cx| editor.set_top_line(top, cx));
-            let opposite = opposite_line(&diff.hunks, top, false);
             diff.left
                 .update(cx, |editor, cx| editor.set_top_line(opposite, cx));
             diff.tops = (diff.left.read(cx).top_line(), right.read(cx).top_line());
