@@ -638,11 +638,7 @@ mod tests {
             text["hover"]["contentFormat"],
             serde_json::json!(["markdown", "plaintext"])
         );
-    }
-
-    #[test]
-    fn kotlin_params_have_no_initialization_options() {
-        let params = initialize_params(ServerKind::KotlinLsp, Path::new("/work/proj"));
-        assert!(params.initialization_options.is_none());
+        let kotlin = initialize_params(ServerKind::KotlinLsp, Path::new("/work/proj"));
+        assert!(kotlin.initialization_options.is_none());
     }
 }
