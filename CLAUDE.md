@@ -5,7 +5,7 @@ A fast, native, keyboard-first **code reading and code review editor** with Inte
 Full spec: `docs/BRIEF.md`. Where it conflicts with the Decisions in `docs/ARCHITECTURE.md`, the Decisions win. Read the sections relevant to your current task, not the whole file every time.
 
 ## Current milestone
-M5: Polish and packaging, plus the remaining editing basics (BRIEF §9), **not started** apart from the editing switch (2026-12-06; the owner asked for it alone). M0 to M4 are complete (M4, smart mode, on 2026-11-17). At each milestone end write the review package (summary, run instructions, test status, known gaps, screenshots) and push; the owner asked on 2026-11-15 not to be asked for approval between milestones unless strictly necessary, so then continue with the next one.
+M5a: Polish (BRIEF §9, split in the 2026-12-06 Decision into M5a polish, M5b editing, M5c performance and packaging), **not started**; the editing switch is done (2026-12-06; the owner asked for it alone). M0 to M4 are complete (M4, smart mode, on 2026-11-17). At each milestone end write the review package (summary, run instructions, test status, known gaps, screenshots) and push; the owner asked on 2026-11-15 not to be asked for approval between milestones unless strictly necessary, so then continue with the next one.
 
 Where things stand: what works and every known gap are in `docs/FEATURES.md`; designs and the reasons behind them are the dated Decisions in `docs/ARCHITECTURE.md`; history is in `git log`.
 

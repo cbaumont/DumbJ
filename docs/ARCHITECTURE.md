@@ -1,6 +1,6 @@
 # DumbJ architecture
 
-Status: M0 to M4 complete (2026-11-17); M5 (polish and packaging) not started.
+Status: M0 to M4 complete (2026-11-17); M5 (split into M5a, M5b, M5c) not started.
 
 ## Crate map
 
@@ -264,7 +264,17 @@ Go to Declaration, Implementation and Super Method, Quick Definition's target an
 A save re-indexes the saved files into a new snapshot instead of rerunning the walk, and a walk reuses the previous snapshot's facts instead of reloading the cache; this supersedes "Index refresh reruns the cached indexer". Why: every save and every return to the window loaded the whole cache and stat-ed every file, about 110 ms of background work on a 5,000-file project; a save now costs about 35 ms and a walk about 50 ms. The indexer owns its last snapshot, so a result the workspace drops (a newer refresh replaced it) cannot leave the stamps and facts out of step. A saved file the index does not yet list waits for the next walk, which knows what is ignored.
 
 ### 2026-12-06: The remaining editing basics join M5
-Multi-caret, occurrence selection, column selection, move statement, block comments, bracket auto-close, EditorConfig and encodings are part of M5 (BRIEF §9). Why: BRIEF §4 asks for them but no milestone scheduled them, and the owner chose M5 over a separate milestone.
+Multi-caret, occurrence selection, column selection, move statement, block comments, bracket auto-close, EditorConfig and encodings are part of M5 (BRIEF §9). Why: BRIEF §4 asks for them but no milestone scheduled them, and the owner chose M5 over a separate milestone. Narrowed by "M5 split into M5a, M5b and M5c".
 
 ### 2026-12-06: Editing is off until the user turns it on
 Files open read-only; a per-project switch (`editing` in the project state) lets edits through, and every editor of a working-tree file follows it, including the right side of a diff. Library files, revisions and deleted files stay read-only either way. Why: DumbJ is for reading and reviewing, so a stray keystroke should not change a file that autosave would then write; the owner chose the default. The switch shares IntelliJ's `ToggleReadOnlyAttribute` id, which has no default shortcut; Ctrl+Alt+Shift+E clashes with Find Text in IntelliJ's keymaps, so it sits under the Ctrl+Alt+Shift+P chord beside the smart-mode switch.
+
+### 2026-12-06: M5 split into M5a, M5b and M5c
+M5 is three milestones, each with its own review package:
+- **M5a, polish:** Find Action; keyboard access to what is mouse-only; cancelling GitHub calls and Call Hierarchy; settings as TOML in `$XDG_CONFIG_HOME/dumbj/`, reloaded live, toggles as actions; Catppuccin Latte selectable and following the system dark/light setting; a user keymap file and a choice of built-in keymap; reopening tabs and carets, and a recent projects list; bracket matching; Annotate with a commit popup and age colours; Select In; scrollbar marks; Copy Reference; the change marker popup with the old text.
+- **M5b, editing:** move statement, block comments, bracket auto-close, EditorConfig, Replace in file, non-UTF-8 files read-only with a notice; multi-caret, occurrence selection, Clone Caret and column selection last.
+- **M5c, performance and packaging:** benchmarks against the BRIEF §7 budgets, failing CI on regressions, a memory check on a 1M-line repo, `cargo fuzz` targets (git output, LSP messages, keymap XML), an RPM, and a macOS build and test job in CI.
+
+Unplanned: the settings UI, the keymap editor, Flatpak, Catppuccin Frappé and Macchiato, the GNOME conflict dialog, the Bookmarks, Problems and Structure tool windows, the navigation bar, whitespace rendering, right margin, rainbow brackets, distraction-free mode, mouse hover popups, Highlight Usages in File, Jump to Last Change, Parameter Info, Edit Source, the Git branches pane, the unified diff and collapsing unchanged diff regions. Later: editor splits, Go to Test, indent guides, soft wrap, Switcher and Replace in Files.
+
+Instead of the conflict dialog, the Linux keymap gives Show Usages (Ctrl+Alt+F7), Next / Previous Change (Ctrl+Alt+Shift+Down / Up) and Quick Definition (Alt+Space) second shortcuts, and a test checks it against a vendored list of stock Fedora GNOME shortcuts. Why: a stock Fedora GNOME takes those keys before the app sees them, and a first-launch dialog only helps users who do not know their own setup. Flatpak is unplanned because DumbJ runs `git`, `gh` and the language servers from the host `PATH`, which a sandbox hides. The rest is cut for value: DumbJ is for reading and reviewing, the existing popups and keys cover the tool windows and the navigation bar, and the owner does not use the rest.

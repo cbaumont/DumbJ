@@ -278,9 +278,12 @@ Do one milestone at a time. At the end of each, give me: a summary, how to run i
 3. **M2 — Git and local review:** gutter markers, blame/annotate, log, file history, the diff viewer with full (dumb) navigation inside diffs, local review mode with viewed tracking and local notes.
 4. **M3 — GitHub review:** auth, PR list, PR checkout, inline threads, pending reviews, suggestions, submit, viewed sync, checks. At this point DumbJ is a complete review tool without any language server.
 5. **M4 — Smart mode (LSP):** client, jdtls and kotlin-lsp presets with JDK/project auto-detection, exact Go to Declaration/Implementation/Type, Find/Show Usages, Quick Definition/Docs, hierarchies, inlay hints, semantic tokens, read-only diagnostics, exact/best-guess labelling, and the fallback to dumb results when the server is slow.
-6. **M5 — Polish and packaging:** the rest of the editing basics in Section 4 (multi-caret, Add/Remove Next Occurrence, Select All Occurrences, Clone Caret Above/Below, column selection, move statement, block comments, bracket auto-close, EditorConfig, encodings and line endings), settings UI, keymap editor, Catppuccin Latte (light) and the other flavours, GNOME conflict detection, performance pass against the budgets, RPM + Flatpak for Fedora, and a macOS build that compiles and runs in CI (no polish needed yet).
+6. **M5 — Polish and packaging**, in three parts with a review stop after each (details in the ARCHITECTURE.md Decision "M5 split into M5a, M5b and M5c"):
+   - **M5a, polish:** Find Action, keyboard-only and cancellation gaps, settings file reloaded live, Catppuccin Latte with system dark/light, user keymap file and keymap choice, GNOME clash fixes in the keymap, session restore and recent projects, bracket matching, Annotate commit popup, Select In, scrollbar marks, Copy Reference, change marker popup.
+   - **M5b, editing:** move statement, block comments, bracket auto-close, EditorConfig, Replace in file, non-UTF-8 files, then multi-caret, occurrence selection, Clone Caret and column selection.
+   - **M5c, performance and packaging:** benchmarks against the budgets, fuzzing, RPM for Fedora, and a macOS build that compiles and runs in CI (no polish needed yet).
 7. **M6 — Tier 2 languages:** resolvers and LSP presets for the Tier 2 languages (Section 5.3), in an order to be agreed.
-8. **Later:** GitLab, more keymaps, AppImage/.deb, macOS polish and signing.
+8. **Later:** GitLab, more keymaps, AppImage/.deb, macOS polish and signing, editor splits, Go to Test, indent guides, soft wrap, Switcher, Replace in Files.
 
 ## 10. How to work
 
