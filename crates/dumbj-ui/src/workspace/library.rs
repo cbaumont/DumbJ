@@ -1,13 +1,14 @@
+use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 
 use dumbj_index::Index;
-use dumbj_index::LibraryTarget;
+use dumbj_index::{LibraryFunction, LibraryTarget};
 use dumbj_jars::{
-    ClassSource, JarIndex, default_roots, discover, discover_jdk, locate, named_by_build,
+    ClassSource, JarIndex, TopLevel, default_roots, discover, discover_jdk, locate, named_by_build,
     read_virtual,
 };
-use dumbj_syntax::Language;
+use dumbj_syntax::{Language, Symbol};
 use gpui::{AppContext, Context, Window};
 
 use super::Workspace;
@@ -16,6 +17,43 @@ use super::navigation::{Chooser, ChooserItem, Location};
 struct Found {
     source: ClassSource,
     location: Location,
+    /// The signature, for overloads of a top-level function.
+    label: Option<String>,
+}
+
+/// The declarations from the one jar version the build files name, if they name one.
+fn pinned(declared: Vec<TopLevel>, build: &str) -> Vec<TopLevel> {
+    let jars: std::collections::HashSet<&Path> = declared
+        .iter()
+        .map(|top| &top.source.jar)
+        .filter(|jar| named_by_build(jar, build))
+        .map(|jar| jar.path.as_path())
+        .collect();
+    let mut jars = jars.into_iter();
+    let (Some(only), None) = (jars.next().map(Path::to_path_buf), jars.next()) else {
+        return declared;
+    };
+    declared
+        .into_iter()
+        .filter(|top| top.source.jar.path == only)
+        .collect()
+}
+
+fn signature(symbol: &Symbol) -> String {
+    let parameters = symbol.parameters.as_deref().map(|parameters| {
+        parameters
+            .iter()
+            .map(|parameter| match &parameter.type_name {
+                Some(type_name) => format!("{}: {type_name}", parameter.name),
+                None => parameter.name.clone(),
+            })
+            .collect::<Vec<_>>()
+            .join(", ")
+    });
+    match parameters {
+        Some(parameters) => format!("{}({parameters})", symbol.name),
+        None => symbol.name.clone(),
+    }
 }
 
 fn open_in_library(source: &ClassSource, target: &LibraryTarget) -> Option<Found> {
@@ -27,6 +65,7 @@ fn open_in_library(source: &ClassSource, target: &LibraryTarget) -> Option<Found
     Some(Found {
         source: source.clone(),
         location: Location { path, offset },
+        label: None,
     })
 }
 
@@ -87,6 +126,7 @@ impl Workspace {
         &mut self,
         name: String,
         targets: Vec<LibraryTarget>,
+        function: Option<LibraryFunction>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -102,6 +142,10 @@ impl Workspace {
             let sources = jars.find(&target.class);
             (!sources.is_empty()).then_some((target, sources))
         }) else {
+            if let Some(function) = function {
+                self.goto_library_function(name, function, jars, window, cx);
+                return;
+            }
             self.status_message = Some(if targets_named_a_class {
                 format!("No sources available for {name}")
             } else {
@@ -138,6 +182,58 @@ impl Workspace {
         .detach();
     }
 
+    fn goto_library_function(
+        &mut self,
+        name: String,
+        function: LibraryFunction,
+        jars: Arc<JarIndex>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let handle = window.window_handle();
+        let index = self.active_index(cx);
+        cx.spawn(async move |this, cx| {
+            let found: Vec<Found> = cx
+                .background_spawn(async move {
+                    let build = index.as_deref().map_or_else(String::new, build_text);
+                    function
+                        .scopes
+                        .iter()
+                        .map(|packages| {
+                            let declared = packages
+                                .iter()
+                                .flat_map(|package| jars.top_level(package, &function.name))
+                                .collect();
+                            function.select(pinned(declared, &build), |top| &top.symbol)
+                        })
+                        .find(|chosen| !chosen.is_empty())
+                        .unwrap_or_default()
+                        .into_iter()
+                        .map(|top| Found {
+                            location: Location {
+                                path: top.source.virtual_path(),
+                                offset: top.symbol.name_range.start,
+                            },
+                            label: Some(signature(&top.symbol)),
+                            source: top.source,
+                        })
+                        .collect()
+                })
+                .await;
+            let _ = cx.update_window(handle, |_, window, cx| {
+                let _ = this.update(cx, |this, cx| {
+                    if found.is_empty() {
+                        this.status_message = Some(format!("Cannot find declaration of {name}"));
+                        cx.notify();
+                    } else {
+                        this.show_library(&name, found, window, cx);
+                    }
+                });
+            });
+        })
+        .detach();
+    }
+
     fn show_library(
         &mut self,
         name: &str,
@@ -153,11 +249,19 @@ impl Workspace {
                     .into_iter()
                     .map(|found| {
                         let jar = &found.source.jar;
-                        ChooserItem::new(
-                            format!("{} {}", jar.artifact, jar.version),
-                            found.source.entry.clone(),
-                            found.location,
-                        )
+                        let version = format!("{} {}", jar.artifact, jar.version);
+                        match found.label {
+                            Some(label) => ChooserItem::new(
+                                label,
+                                format!("{version} · {}", found.source.entry),
+                                found.location,
+                            ),
+                            None => ChooserItem::new(
+                                version,
+                                found.source.entry.clone(),
+                                found.location,
+                            ),
+                        }
                     })
                     .collect();
                 self.chooser = Some(Chooser::new(format!("Sources of {name}"), items));

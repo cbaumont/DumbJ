@@ -5,7 +5,9 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use dumbj_actions::{Action, MouseStroke};
-use dumbj_index::{Index, LibraryTarget, Resolution, Site, SymbolId, UsageHighlight, UsageTarget};
+use dumbj_index::{
+    Index, LibraryFunction, LibraryTarget, Resolution, Site, SymbolId, UsageHighlight, UsageTarget,
+};
 use dumbj_settings::UiRole;
 use dumbj_syntax::{HighlightSpan, Language, SyntaxTree};
 use dumbj_text::disk::FileStamp;
@@ -767,6 +769,10 @@ impl EditorView {
     pub(crate) fn library_targets_at_caret(&self, index: &Index) -> Vec<LibraryTarget> {
         self.site(index)
             .map_or_default(|site| dumbj_index::library_targets(site, self.model.caret()))
+    }
+
+    pub(crate) fn library_function_at_caret(&self, index: &Index) -> Option<LibraryFunction> {
+        dumbj_index::library_function(self.site(index)?, self.model.caret())
     }
 
     pub(crate) fn usage_target_at_caret(&self, index: &Index) -> Option<UsageTarget> {

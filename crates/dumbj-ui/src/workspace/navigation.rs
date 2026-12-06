@@ -389,8 +389,10 @@ impl Workspace {
                 window.focus(&focus, cx);
             }
             _ => {
-                let library = editor.read(cx).library_targets_at_caret(&index);
-                self.goto_library(reference.name, library, window, cx);
+                let editor = editor.read(cx);
+                let library = editor.library_targets_at_caret(&index);
+                let function = editor.library_function_at_caret(&index);
+                self.goto_library(reference.name, library, function, window, cx);
             }
         }
         cx.notify();
