@@ -207,6 +207,20 @@ impl FileFacts {
         names.reverse();
         names.join(".")
     }
+
+    /// Where Next / Previous Method stop: the names of types and callables, in order.
+    #[must_use]
+    pub fn method_stops(&self) -> Vec<ByteOffset> {
+        let mut stops: Vec<ByteOffset> = self
+            .symbols
+            .iter()
+            .filter(|symbol| symbol.kind.is_type() || symbol.kind.is_callable())
+            .map(|symbol| symbol.name_range.start)
+            .collect();
+        stops.sort_unstable();
+        stops.dedup();
+        stops
+    }
 }
 
 pub(crate) struct Source<'a> {

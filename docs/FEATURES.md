@@ -142,6 +142,8 @@ Code navigation
 - [ ] SelectIn
 - [x] GotoNextError — F2, through server diagnostics
 - [x] GotoPreviousError — Shift+F2
+- [x] MethodDown — Ctrl+Alt+Down; classes and methods, from the current text
+- [x] MethodUp — Ctrl+Alt+Up
 - [ ] EditSource
 
 Find

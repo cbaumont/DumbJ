@@ -42,6 +42,8 @@ pub enum Action {
     QuickDefinition,
     NextProblem,
     PreviousProblem,
+    NextMethod,
+    PreviousMethod,
     GotoSuperMethod,
     TypeHierarchy,
     CallHierarchy,
@@ -352,6 +354,18 @@ const REGISTRY: &[ActionInfo] = &[
         Action::PreviousProblem,
         "navigate.previous-problem",
         "Previous Highlighted Error",
+        Scope::Editor,
+    ),
+    info(
+        Action::NextMethod,
+        "navigate.next-method",
+        "Next Method",
+        Scope::Editor,
+    ),
+    info(
+        Action::PreviousMethod,
+        "navigate.previous-method",
+        "Previous Method",
         Scope::Editor,
     ),
     info(

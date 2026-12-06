@@ -720,6 +720,29 @@ impl EditorView {
         cx.notify();
     }
 
+    pub(crate) fn go_to_method(&mut self, forward: bool, cx: &mut Context<Self>) {
+        let buffer = self.model.buffer();
+        let Some(tree) = self
+            .syntax
+            .as_ref()
+            .filter(|tree| tree.buffer_version() == buffer.version())
+        else {
+            return;
+        };
+        let stops = tree.facts(buffer).method_stops();
+        let caret = self.model.caret();
+        let target = if forward {
+            stops.into_iter().find(|stop| *stop > caret)
+        } else {
+            stops.into_iter().rfind(|stop| *stop < caret)
+        };
+        if let Some(target) = target {
+            self.model.move_to(target, false);
+            self.reveal = Some(Reveal::Minimal);
+            cx.notify();
+        }
+    }
+
     fn site<'a>(&'a self, index: &'a Index) -> Option<Site<'a>> {
         Some(Site {
             index,

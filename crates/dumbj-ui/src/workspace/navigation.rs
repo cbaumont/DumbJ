@@ -181,6 +181,21 @@ fn open_indexer(root: PathBuf) -> ProjectIndexer {
 }
 
 impl Workspace {
+    pub(super) fn step_in_editor(&mut self, action: Action, cx: &mut Context<Self>) {
+        let Some(editor) = self.active_editor() else {
+            return;
+        };
+        editor.update(cx, |editor, cx| match action {
+            Action::FindNext | Action::FindPrevious => {
+                editor.find_next(action == Action::FindNext, cx);
+            }
+            Action::NextMethod | Action::PreviousMethod => {
+                editor.go_to_method(action == Action::NextMethod, cx);
+            }
+            _ => {}
+        });
+    }
+
     pub(super) fn start_indexing(&mut self, root: PathBuf, cx: &mut Context<Self>) {
         self.run_indexer(root, IndexJob::Project, cx);
     }

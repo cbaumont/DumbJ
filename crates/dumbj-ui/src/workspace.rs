@@ -765,9 +765,11 @@ impl Workspace {
             Action::ShowContextMenu => {
                 !popup_open && self.focus_area(window, cx) == FocusArea::Editor
             }
-            Action::CloseTab | Action::NextProblem | Action::PreviousProblem => {
-                has_editor && !popup_open
-            }
+            Action::CloseTab
+            | Action::NextProblem
+            | Action::PreviousProblem
+            | Action::NextMethod
+            | Action::PreviousMethod => has_editor && !popup_open,
             Action::NextTab | Action::PreviousTab => self.tabs.len() > 1 && !popup_open,
             Action::ActivateProjectToolWindow
             | Action::HideAllToolWindows
@@ -952,13 +954,10 @@ impl Workspace {
             Action::HideAllToolWindows => self.hide_all_tool_windows(window, cx),
             Action::GotoLine => self.open_goto_line(window, cx),
             Action::Find => self.open_find(window, cx),
-            Action::FindNext | Action::FindPrevious => {
-                if let Some(editor) = self.active_editor() {
-                    editor.update(cx, |editor, cx| {
-                        editor.find_next(action == Action::FindNext, cx);
-                    });
-                }
-            }
+            Action::FindNext
+            | Action::FindPrevious
+            | Action::NextMethod
+            | Action::PreviousMethod => self.step_in_editor(action, cx),
             _ => self.perform_in_focus(action, window, cx),
         }
     }

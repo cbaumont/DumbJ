@@ -39,6 +39,8 @@ Linux uses the `DumbJ` keymap (IntelliJ's `macOS For All` plus DumbJ's own actio
 | Quick Definition | `navigate.quick-definition` | `QuickImplementations` | `Alt+Space` / `Ctrl+Y` | `⌥Space` / `⌘Y` |
 | Next Highlighted Error | `navigate.next-problem` | `GotoNextError` | `F2` | `F2` |
 | Previous Highlighted Error | `navigate.previous-problem` | `GotoPreviousError` | `Shift+F2` | `⇧F2` |
+| Next Method | `navigate.next-method` | `MethodDown` | `Ctrl+Alt+Down` | `⌃⇧Down` |
+| Previous Method | `navigate.previous-method` | `MethodUp` | `Ctrl+Alt+Up` | `⌃⇧Up` |
 | Go to Super Method | `navigate.goto-super-method` | `GotoSuperMethod` | `Ctrl+U` | `⌘U` |
 | Type Hierarchy | `navigate.type-hierarchy` | `TypeHierarchy` | `Ctrl+H` | `⌃H` |
 | Call Hierarchy | `navigate.call-hierarchy` | `CallHierarchy` | `Ctrl+Alt+H` | `⌃⌥H` |
