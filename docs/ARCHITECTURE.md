@@ -91,7 +91,7 @@ Diff sides, PR heads and bases are served by a read-only "revision filesystem" b
 PR refs go under `refs/dumbj/pr/<n>/` (BRIEF §4.5). Why: the objects must survive gc without cluttering the user's branches the way local branches would, and FETCH_HEAD loses them on restart.
 
 ### 2026-11-14: IDEA-style autosave, undo only
-Autosave like IDEA, with undo and git as the only safety net (BRIEF §2.5). Why: IDEA muscle memory matters more than guarding against stray keystrokes, and a local-history feature is out of scope for a reading tool.
+Autosave like IDEA, with undo and git as the only safety net (BRIEF §2.5). Why: IDEA muscle memory, and a local-history feature is out of scope for a reading tool.
 
 ### 2026-11-14: Library sources via a global source-jar class index
 Every `*-sources.jar` under `~/.gradle/caches/modules-2/` and `~/.m2/repository/` is indexed by class name and read in place through `lib.jar!/pkg/File.kt` paths, never extracted. The version the build files pin (`libs.versions.toml`, `build.gradle(.kts)`, `pom.xml`) opens directly; otherwise a chooser lists the versions. Amended 2026-11-15: the index lives in memory, not on disk, because listing 209 jars' entries takes 0.2 s in the background at start-up. Multiplatform jars without package directories are named from each file's `package` line. Amended 2026-11-15: the JDK's `src.zip` is indexed the same way.
@@ -108,9 +108,6 @@ A single process hosts every open project, one window each, sharing the jar inde
 
 ### 2026-11-14: Accuracy corpus as pinned SHAs
 A manifest lists about 4 OSS JVM repos at fixed commits, shallow-cloned and cached in CI. Expected Go to Declaration targets live as TOML in this repo. Unit and snapshot tests use small hand-written fixture projects.
-
-### 2026-11-14: M1 split into M1a and M1b
-M1 ships as M1a (navigation core) then M1b (the rest), with a review stop after each (BRIEF §9). Why: as one milestone it is too large, and the navigation core is the part most likely to be wrong, so it gets reviewed first.
 
 ### 2026-11-14: GPUI spike result: pass
 Measured on Fedora 45 with the M0 window, not a throwaway prototype.
@@ -136,9 +133,6 @@ BRIEF §6.1 and the plugin README give Ctrl+Alt+G, but the plugin's XML lists `F
 ### 2026-11-14: Caret and text-editing keys are actions too
 Arrow keys, Home/End, selection, clipboard, Enter and Escape are registered actions (`Scope::Text`) bound from `EditorLeft`, `$Copy` and so on, rather than hard-coded in widgets. The focused component (editor, text field, tree) interprets them.
 
-### 2026-11-14: The M0 editor is read-only
-The editor has a caret, selection, search and navigation but does not accept typing. Why: BRIEF §2.5 requires edits to come with undo and atomic autosave, and half of that would be worse than none. IME is proven in the Find and Go to Line fields. Superseded by "Editing is its own milestone, M1c".
-
 ### 2026-11-14: Kotlin grammar is tree-sitter-kotlin-sg
 Evaluated in M1a on 1,531 Kotlin files (5.9 MB) from kotlinx.coroutines, Now in Android and Moshi with a since-removed evaluation example:
 
@@ -154,9 +148,6 @@ Evaluated in M1a on 1,531 Kotlin files (5.9 MB) from kotlinx.coroutines, Now in 
 
 ### 2026-11-14: cargo-deny tolerates unmaintained crates that GPUI pulls in
 `unmaintained = "workspace"`: an unmaintained-crate advisory fails CI only for our direct dependencies. Vulnerability advisories and yanked crates always fail. Git sources are allowed only from `zed-industries` and `gfx-rs`.
-
-### 2026-11-14: Editing lands in M1b
-Typing, undo/redo with grouping, atomic autosave and the reload prompt for files changed on disk are part of M1b (the owner left the placement open). Why: M1b already carries editor-surface work, and M2's "rollback changed lines" needs a modifiable buffer. Multi-caret, comment toggle and move/duplicate line follow in M1b if it stays reviewable, otherwise they are split out.
 
 ### 2026-11-15: Dumb jump rule
 Go to Declaration ranks candidates into tiers (local, scope, same file, explicit import, same package, wildcard import, same module, repo) and jumps only when exactly one candidate is in the best tier, its kind fits the reference, and nothing in the lookup was a guess; otherwise it opens a chooser sorted by rank. The accuracy benchmark measures this.
@@ -175,24 +166,14 @@ An `expect` declaration and its `actual`s count as one target; the `actual` in t
 ### 2026-11-15: The nightly benchmark fails on any wrong jump
 `.github/workflows/accuracy.yml` runs the benchmark nightly and on demand, caches the corpus by the hash of `corpus/manifest.toml`, and fails on a malformed case or on any wrong jump. It does not fail on a lower percentage. Why: the jump rule says a wrong jump is worse than none, so one is a regression, while the correct and chooser counts are expected to move as the engine improves.
 
-### 2026-11-15: M1b assumptions
-- Replace in Files edits many files at once, so it waits until editing has settled; M1b ships Find in Files only.
-- Implements/overrides gutter icons and hierarchies are dumb (from supertypes in the index) and labelled best guess; BRIEF §4.2 calls them LSP-backed, but §5.1 puts them in M1, and smart mode replaces them in M4.
-- Bookmarks and recent locations are per-project state in the XDG state directory (decision "Per-project state in XDG dirs"), never inside the repository.
-- If M1b grows past one reviewable milestone, editing (phase 7) is split into its own milestone, as the decision "Editing lands in M1b" allows.
-
-### 2026-11-15: Editing is its own milestone, M1c
-Typing, undo/redo, autosave, the reload prompt and index refresh on change (M1b phase 7) leave M1b and form M1c, between M1b and M2. This supersedes "Editing lands in M1b". Why: M1b already holds hierarchy, interop, library sources, the editor surface, Find in Files, recent lists and bookmarks, which is as much as one review can take, and none of it needs a modifiable buffer; M2's "rollback changed lines" still gets one before it starts.
-
-### 2026-11-16: Editing design (M1c)
-- **One caret.** Multi-caret and column selection are left for a later milestone; the model's operations take and return edits in a form that extends to several carets.
+### 2026-11-16: Editing design
+- **Edits extend to several carets.** The model's operations take and return edits in a form that extends to multi-caret and column selection.
 - **The tree is shifted, then reparsed.** An edit shifts the existing tree at once and a background incremental parse replaces it. Why: parsing on the UI thread would break "never block the UI thread" on large files, and dropping the tree until the parse finishes makes highlighting flicker on every key.
 - **The input method sees one line.** Offsets given to the platform are UTF-16 units within the caret's line. Why: whole-document UTF-16 offsets cost a scan of the file per keystroke.
 - **Autosave triggers:** tab switch, window deactivation, tab close, quit, and 15 s idle (IDEA's default). There is no Save action; the tab shows a dot while a file is modified.
 - **Disk conflicts are never resolved silently.** A save never overwrites a file whose stamp changed; the user picks "Reload from disk" (undoable) or "Keep my edits". No three-way merge.
 - **Files that cannot round-trip are read-only:** library sources inside jars, and files that are not valid UTF-8 (other encodings are not supported yet).
-- **Formatting follows the file:** the line ending and the indent unit are detected from the file's first 2000 lines; EditorConfig is not read yet.
-- **Index refresh reruns the cached indexer** instead of patching the snapshot. Why: the snapshot is immutable and shared with background searches, and the cache already makes a rerun proportional to what changed. The edited file's own index entry is as old as its last save.
+- **Formatting follows the file:** the line ending and the indent unit are detected from the file's first 2000 lines.
 
 ### 2026-11-16: Git status comes from the git CLI, objects from gix
 `dumbj-vcs` reads refs and blobs with `gix` (default features off, `sha1` only) and runs `git --no-optional-locks status --porcelain=v2` for the changed-file list. Why: the CLI applies ignore rules, the index and rename detection exactly as the user's git does, and `--no-optional-locks` keeps it from writing to the repository; BRIEF §3 allows the CLI where gix is weaker. `gix` adds about 60 crates; a clean debug build of the workspace took 1 min 47 s with it on the development machine (not measured without).
@@ -218,7 +199,6 @@ Blame runs on HEAD's version of the file (`git blame --porcelain HEAD`), not on 
 ### 2026-11-16: GitHub sign-in reuses the gh CLI
 M3 takes the GitHub token from `gh auth token` instead of implementing the device flow or storing tokens. Why: the owner already uses `gh`, it handles hosts, scopes and keyring storage, and it keeps credentials out of DumbJ. BRIEF §4.5's own sign-in (tokens, device flow, several accounts) is deferred.
 
-
 ### 2026-11-16: M3 design (GitHub review)
 - **API: GitHub GraphQL over blocking `ureq`**, in a new headless crate `dumbj-review`, with `serde_json` for the payloads. This confirms the 2026-11-14 HTTP decision. Why not `gh api`: review threads, pending reviews and viewed state need many calls, a child process per call is slow and hard to cancel, and BRIEF §10's mock GitHub server needs a client whose endpoint can be pointed at `127.0.0.1`. `gh` stays the source of the token only.
 - **PR refs are a fetch.** Opening a PR runs `git fetch <remote> +refs/pull/<n>/head:refs/dumbj/pr/<n>/head` and fetches the base commit into `refs/dumbj/pr/<n>/base`. This writes refs and objects under `.git`, which the read-only rule allows as a fetch (BRIEF §2.5, §4.5); nothing in the working tree, the index or the user's branches changes. "Prune review refs" deletes `refs/dumbj/pr/`.
@@ -227,11 +207,8 @@ M3 takes the GitHub token from `gh auth token` instead of implementing the devic
 - **Inline threads are block rows in the editor's display map.** The fold map that turns buffer lines into display rows also carries blocks: a block sits below a buffer line and takes a whole number of rows, which the editor paints itself (author, wrapped body, state). Why whole rows: scrolling, the scrollbar and diff scroll sync all count rows already.
 - **Pending comments live in the project state** next to the local review (`dumbj_settings::Review`), are written before any network call and are removed only when GitHub confirms the submitted review.
 
-### 2026-11-16: The PR list is a popup and M3's shortcuts are chords
-Pull requests are listed in a popup with filter tabs (Tab cycles them) and a search field that queries GitHub, not in a tool window as BRIEF §4.5 says. Why: it is one keystroke away from anywhere and the Review tool window is taken by the changed files once a PR is open. The pull request actions are two-stroke chords under Ctrl+Alt+Shift+P (`P` list, `O` open in browser), because nearly every single Ctrl+Alt+Shift letter is bound in one of the vendored keymaps and that prefix is free in all of them.
-
 ### 2026-11-16: Review and Pull Requests are separate tool windows
-Supersedes the popup above, at the owner's request. The left stripe has a Review button (Alt+0) and a Pull Requests button (Alt+8); Commit and Services, which IntelliJ binds there, do not exist in DumbJ, so `keymaps/dumbj-*.xml` unbinds them. Review shows the changed files of a local review, or a Start Review button. Pull Requests shows the list (filters, search) until a pull request is opened, then its changed files; `‹` or Backspace goes back to the list and Escape in the list returns to the files. There is still one review at a time: opening a pull request replaces a local review and the reverse.
+The left stripe has a Review button (Alt+0) and a Pull Requests button (Alt+8); Commit and Services, which IntelliJ binds there, do not exist in DumbJ, so `keymaps/dumbj-*.xml` unbinds them. Review shows the changed files of a local review, or a Start Review button. Pull Requests shows the list (filters, search) until a pull request is opened, then its changed files; `‹` or Backspace goes back to the list and Escape in the list returns to the files. There is still one review at a time: opening a pull request replaces a local review and the reverse. The pull request actions are two-stroke chords under Ctrl+Alt+Shift+P (`P` list, `O` open in browser), because nearly every single Ctrl+Alt+Shift letter is bound in one of the vendored keymaps and that prefix is free in all of them.
 
 ### 2026-11-16: Menus are lists of actions
 The menu bar and the editor's context menu (`workspace/menu.rs`) hold nothing but `Action`s: titles and shortcuts come from the registry and the bindings, what can run is `is_enabled` at the moment the menu opens. The bar lists every window action (a test fails when one is missing) and greys out what cannot run; the context menu shows only what can. While a menu is open it takes the keys (arrows, Enter, Escape, through the keymap). In a diff opened from a review the gutter offers a `+` on the hovered line, which runs Add Comment or Add Note. Mouse input cannot be simulated in the headless screenshot setup (no virtual pointer), so the right click, the bar clicks and the `+` are checked by hand only; the menus themselves are checked through their keyboard actions.
@@ -259,7 +236,7 @@ The comment field is an `EditorView` over a buffer that belongs to no file (`Edi
 Go to Declaration, Implementation and Super Method, Quick Definition's target and the dumb type tree resolve on the UI thread. Why: measured in a release build on the four corpus projects (kotlinx-coroutines, moshi, nowinandroid, petclinic-microservices), resolving the reference with its library targets takes at most 1.1 ms and listing implementations at most 1.7 ms, well under a frame; moving them would mean copying the tree and buffer and ordering late answers for no visible gain. Everything that can take longer stays in the background: Find Usages and callers (up to 1.25 s there), gutter marks, building the subtype map, and reading files for the popups. Revisit if a lookup is ever seen over a few milliseconds.
 
 ### 2026-12-05: Saves re-index only the saved files
-A save re-indexes the saved files into a new snapshot instead of rerunning the walk, and a walk reuses the previous snapshot's facts instead of reloading the cache; this supersedes "Index refresh reruns the cached indexer". Why: every save and every return to the window loaded the whole cache and stat-ed every file, about 110 ms of background work on a 5,000-file project; a save now costs about 35 ms and a walk about 50 ms. The indexer owns its last snapshot, so a result the workspace drops (a newer refresh replaced it) cannot leave the stamps and facts out of step. A saved file the index does not yet list waits for the next walk, which knows what is ignored.
+A save re-indexes the saved files into a new snapshot instead of rerunning the walk, and a walk reuses the previous snapshot's facts instead of reloading the cache. Why: every save and every return to the window loaded the whole cache and stat-ed every file, about 110 ms of background work on a 5,000-file project; a save now costs about 35 ms and a walk about 50 ms. The indexer owns its last snapshot, so a result the workspace drops (a newer refresh replaced it) cannot leave the stamps and facts out of step. A saved file the index does not yet list waits for the next walk, which knows what is ignored.
 
 ### 2026-12-06: Editing is off until the user turns it on
 Files open read-only; a per-project switch (`editing` in the project state) lets edits through, and every editor of a working-tree file follows it, including the right side of a diff. Library files, revisions and deleted files stay read-only either way. Why: DumbJ is for reading and reviewing, so a stray keystroke should not change a file that autosave would then write; the owner chose the default. The switch shares IntelliJ's `ToggleReadOnlyAttribute` id, which has no default shortcut; Ctrl+Alt+Shift+E clashes with Find Text in IntelliJ's keymaps, so it sits under the Ctrl+Alt+Shift+P chord beside the smart-mode switch.
