@@ -327,17 +327,13 @@ impl EditorView {
     }
 
     pub(crate) fn deleted(path: PathBuf, cx: &mut Context<Self>) -> Self {
-        let mut editor = Self::open_source(path, None, cx);
-        editor.load_cancel.store(true, Ordering::Relaxed);
-        editor.load = Task::ready(());
+        let mut editor = Self::unloaded(path, cx);
         editor.state = LoadState::Ready;
         editor
     }
 
     pub(crate) fn scratch(name: &str, cx: &mut Context<Self>) -> Self {
-        let mut editor = Self::open_source(PathBuf::from(name), None, cx);
-        editor.load_cancel.store(true, Ordering::Relaxed);
-        editor.load = Task::ready(());
+        let mut editor = Self::unloaded(PathBuf::from(name), cx);
         editor.scratch = true;
         editor.set_scratch_text("", cx);
         editor
@@ -394,9 +390,9 @@ impl EditorView {
         revision: Option<(dumbj_vcs::Repository, String)>,
         cx: &mut Context<Self>,
     ) -> Self {
-        let language = Language::from_path(&path);
-        let load_cancel = Arc::new(AtomicBool::new(false));
-        let (load_path, cancel) = (path.clone(), load_cancel.clone());
+        let mut editor = Self::unloaded(path, cx);
+        let (load_path, language) = (editor.path.clone(), editor.language);
+        let cancel = editor.load_cancel.clone();
         let task = cx.spawn(async move |this, cx| {
             let loaded = cx
                 .background_spawn(
@@ -427,12 +423,17 @@ impl EditorView {
                 cx.notify();
             });
         });
+        editor.load = task;
+        editor
+    }
+
+    fn unloaded(path: PathBuf, cx: &mut Context<Self>) -> Self {
         Self {
+            language: Language::from_path(&path),
             path,
             focus: cx.focus_handle(),
             state: LoadState::Loading,
             model: EditorModel::default(),
-            language,
             syntax: None,
             scroll_top: 0.0,
             scroll_x: px(0.),
@@ -470,8 +471,8 @@ impl EditorView {
             idle_save: None,
             marked: None,
             reparse_cancel: Arc::default(),
-            load_cancel,
-            load: task,
+            load_cancel: Arc::default(),
+            load: Task::ready(()),
         }
     }
 

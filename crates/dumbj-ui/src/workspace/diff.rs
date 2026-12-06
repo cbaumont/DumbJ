@@ -284,12 +284,7 @@ impl Workspace {
         let right = match &head {
             Some(head) => {
                 let right = if let Some(at_head) = self.head_path(head, &path) {
-                    let editing = self.editing.clone();
-                    cx.new(|cx| {
-                        let mut editor = EditorView::open(at_head, cx);
-                        editor.follow_editing(editing);
-                        editor
-                    })
+                    cx.new(|cx| EditorView::open(at_head, cx))
                 } else {
                     let (path, repository, head) = (path.clone(), repository.clone(), head.clone());
                     cx.new(|cx| EditorView::open_revision(path, repository, head, cx))
