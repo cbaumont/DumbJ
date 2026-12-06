@@ -51,82 +51,31 @@ fn render(name: &str) -> String {
     out
 }
 
-#[test]
-fn java_highlights() {
-    insta::assert_snapshot!(render("Sample.java"));
-}
+const FIXTURES: [(&str, &str); 12] = [
+    ("java", "Sample.java"),
+    ("kotlin", "Sample.kt"),
+    ("yaml", "sample.yaml"),
+    ("xml", "pom.xml"),
+    ("properties", "application.properties"),
+    ("json", "package.json"),
+    ("toml", "libs.versions.toml"),
+    ("groovy", "build.gradle"),
+    ("markdown", "README.md"),
+    ("shell", "run.sh"),
+    ("dockerfile", "Dockerfile"),
+    ("sql", "schema.sql"),
+];
 
 #[test]
-fn kotlin_highlights() {
-    insta::assert_snapshot!(render("Sample.kt"));
-}
-
-#[test]
-fn yaml_highlights() {
-    insta::assert_snapshot!(render("sample.yaml"));
-}
-
-#[test]
-fn xml_highlights() {
-    insta::assert_snapshot!(render("pom.xml"));
-}
-
-#[test]
-fn properties_highlights() {
-    insta::assert_snapshot!(render("application.properties"));
-}
-
-#[test]
-fn json_highlights() {
-    insta::assert_snapshot!(render("package.json"));
-}
-
-#[test]
-fn toml_highlights() {
-    insta::assert_snapshot!(render("libs.versions.toml"));
-}
-
-#[test]
-fn groovy_highlights() {
-    insta::assert_snapshot!(render("build.gradle"));
-}
-
-#[test]
-fn markdown_highlights() {
-    insta::assert_snapshot!(render("README.md"));
-}
-
-#[test]
-fn shell_highlights() {
-    insta::assert_snapshot!(render("run.sh"));
-}
-
-#[test]
-fn dockerfile_highlights() {
-    insta::assert_snapshot!(render("Dockerfile"));
-}
-
-#[test]
-fn sql_highlights() {
-    insta::assert_snapshot!(render("schema.sql"));
+fn every_language_highlights() {
+    for (language, name) in FIXTURES {
+        insta::assert_snapshot!(format!("{language}_highlights"), render(name));
+    }
 }
 
 #[test]
 fn a_range_query_matches_the_same_part_of_a_full_query() {
-    for name in [
-        "Sample.java",
-        "Sample.kt",
-        "sample.yaml",
-        "pom.xml",
-        "application.properties",
-        "package.json",
-        "libs.versions.toml",
-        "build.gradle",
-        "README.md",
-        "run.sh",
-        "Dockerfile",
-        "schema.sql",
-    ] {
+    for (_, name) in FIXTURES {
         let (language, buffer) = fixture(name);
         let tree = parse(language, &buffer, || false).unwrap().unwrap();
         let all = tree
