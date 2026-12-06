@@ -554,6 +554,9 @@ impl Workspace {
         if shown && self.review_focus.is_focused(window) {
             self.project_window = ToolWindowState::Hidden;
             self.focus_fallback(window, cx);
+        } else if self.review.is_none() && self.repository.is_some() && !self.saved_review_differs()
+        {
+            self.start_review("HEAD", window, cx);
         } else {
             self.left_tool = LeftTool::Review;
             self.project_window = ToolWindowState::Visible;
@@ -561,6 +564,13 @@ impl Workspace {
             window.focus(&focus, cx);
         }
         cx.notify();
+    }
+
+    /// Starting the default review would replace a saved one, with its notes and drafts.
+    fn saved_review_differs(&self) -> bool {
+        self.state.review.as_ref().is_some_and(|saved| {
+            saved.pull.is_some() || saved.base != "HEAD" || saved.head.is_some()
+        })
     }
 
     fn open_review_file(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
