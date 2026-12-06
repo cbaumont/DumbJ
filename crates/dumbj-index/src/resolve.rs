@@ -607,6 +607,11 @@ pub(crate) enum Fit {
     Exact,
 }
 
+enum NameScope {
+    Imported(String),
+    Packages(Vec<Vec<String>>),
+}
+
 #[derive(Clone, PartialEq, Eq)]
 enum Receiver {
     Function,
@@ -1897,28 +1902,36 @@ impl Lookup<'_> {
             Some(rest) => format!("{outer}.{rest}"),
             None => outer,
         };
+        match self.name_scope(first) {
+            NameScope::Imported(path) => vec![nested(path)],
+            NameScope::Packages(groups) => groups
+                .into_iter()
+                .flatten()
+                .map(|package| nested(format!("{package}.{first}")))
+                .collect(),
+        }
+    }
+
+    /// Where a simple name comes from: a named import, else, in lookup order, the file's
+    /// package, its wildcard imports and the language's implicit packages.
+    fn name_scope(&self, name: &str) -> NameScope {
         let facts = self.resolver.facts(self.site.file);
         let imports = facts.map_or(&[][..], |facts| facts.imports.as_slice());
         if let Some(import) = imports
             .iter()
-            .find(|import| import.local_name() == Some(first))
+            .find(|import| import.local_name() == Some(name))
         {
-            return vec![nested(import.path.clone())];
+            return NameScope::Imported(import.path.clone());
         }
-        let own = facts.and_then(|facts| facts.package.clone());
+        let own = facts.and_then(|facts| facts.package.clone()).into_iter();
         let wildcards = imports
             .iter()
             .filter(|import| import.wildcard)
             .map(|import| import.path.clone());
-        own.into_iter()
-            .chain(wildcards)
-            .chain(
-                implicit_packages(self.resolver.language)
-                    .iter()
-                    .map(|package| (*package).to_owned()),
-            )
-            .map(|package| nested(format!("{package}.{first}")))
-            .collect()
+        let implicit = implicit_packages(self.resolver.language)
+            .iter()
+            .map(|package| (*package).to_owned());
+        NameScope::Packages(vec![own.collect(), wildcards.collect(), implicit.collect()])
     }
 
     fn library_targets(&self, reference: &Reference) -> Vec<LibraryTarget> {
@@ -2036,46 +2049,23 @@ impl Lookup<'_> {
                     .map(|argument| LibraryArgument {
                         name: argument.name.clone(),
                         trailing: argument.trailing,
-                        kind: self.library_argument(&argument.value, at),
+                        kind: self.library_kind(self.argument_type(&argument.value, at, 1)),
                     })
                     .collect()
             });
-        let facts = self.resolver.facts(self.site.file);
-        let imports = facts.map_or(&[][..], |facts| facts.imports.as_slice());
-        if let Some((package, name)) = imports
-            .iter()
-            .find(|import| import.local_name() == Some(reference.name.as_str()))
-            .and_then(|import| import.path.rsplit_once('.'))
-        {
-            return Some(LibraryFunction {
-                name: name.to_owned(),
-                scopes: vec![vec![package.to_owned()]],
-                call,
-                receiver,
-            });
-        }
-        let own = facts
-            .and_then(|facts| facts.package.clone())
-            .unwrap_or_default();
-        let wildcards = imports
-            .iter()
-            .filter(|import| import.wildcard)
-            .map(|import| import.path.clone())
-            .collect();
-        let implicit = implicit_packages(Language::Kotlin)
-            .iter()
-            .map(|package| (*package).to_owned())
-            .collect();
+        let (name, scopes) = match self.name_scope(&reference.name) {
+            NameScope::Imported(path) => {
+                let (package, name) = path.rsplit_once('.')?;
+                (name.to_owned(), vec![vec![package.to_owned()]])
+            }
+            NameScope::Packages(groups) => (reference.name.clone(), groups),
+        };
         Some(LibraryFunction {
-            name: reference.name.clone(),
-            scopes: vec![vec![own], wildcards, implicit],
+            name,
+            scopes,
             call,
             receiver,
         })
-    }
-
-    fn library_argument(&self, value: &Qualifier, at: ByteOffset) -> ArgumentKind {
-        self.library_kind(self.argument_type(value, at, 1))
     }
 
     fn library_kind(&self, value: Receiver) -> ArgumentKind {
