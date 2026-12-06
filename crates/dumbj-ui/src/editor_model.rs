@@ -1,3 +1,5 @@
+use std::cell::Cell;
+
 use dumbj_text::disk::LineEnding;
 use dumbj_text::{
     Buffer, ByteOffset, ByteRange, Carets, Edit, EditKind, History, LineIndex, Point, is_word_char,
@@ -30,7 +32,8 @@ pub(crate) struct EditorModel {
     history: History,
     /// The text at the last save; typing and then deleting it again is no change.
     saved_text: Buffer,
-    same_as_saved: bool,
+    /// Whether the text at this buffer version matches `saved_text`.
+    same_as_saved: Cell<Option<(u64, bool)>>,
     format: Format,
 }
 
@@ -102,7 +105,6 @@ impl EditorModel {
     pub(crate) fn new(buffer: Buffer) -> Self {
         Self {
             saved_text: buffer.clone(),
-            same_as_saved: true,
             buffer,
             ..Self::default()
         }
@@ -226,13 +228,25 @@ impl EditorModel {
     }
 
     pub(crate) fn is_modified(&self) -> bool {
-        self.history.is_modified() && !self.same_as_saved
+        if !self.history.is_modified() {
+            return false;
+        }
+        let version = self.buffer.version();
+        let same = match self.same_as_saved.get() {
+            Some((at, same)) if at == version => same,
+            _ => {
+                let same = self.buffer.same_text(&self.saved_text);
+                self.same_as_saved.set(Some((version, same)));
+                same
+            }
+        };
+        !same
     }
 
     pub(crate) fn mark_saved(&mut self) {
         self.history.mark_saved();
         self.saved_text = self.buffer.clone();
-        self.same_as_saved = true;
+        self.same_as_saved.set(None);
     }
 
     pub(crate) fn seal_history(&mut self) {
@@ -266,7 +280,6 @@ impl EditorModel {
         );
         self.goal_column = None;
         self.extended.clear();
-        self.same_as_saved = self.buffer.same_text(&self.saved_text);
     }
 
     fn restore(&mut self, carets: Carets) {

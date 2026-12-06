@@ -61,7 +61,7 @@ impl Buffer {
 
     #[must_use]
     pub fn same_text(&self, other: &Self) -> bool {
-        self.rope.len_bytes() == other.rope.len_bytes() && self.rope == other.rope
+        self.rope == other.rope
     }
 
     #[must_use]
