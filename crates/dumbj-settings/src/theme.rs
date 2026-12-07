@@ -90,6 +90,7 @@ pub enum UiRole {
     EditorSearchMatchCurrent,
     EditorUsageRead,
     EditorUsageWrite,
+    EditorBracketMatch,
 }
 
 impl UiRole {
@@ -123,6 +124,7 @@ impl UiRole {
         Self::EditorSearchMatchCurrent,
         Self::EditorUsageRead,
         Self::EditorUsageWrite,
+        Self::EditorBracketMatch,
     ];
 
     #[must_use]
@@ -157,6 +159,7 @@ impl UiRole {
             Self::EditorSearchMatchCurrent => "editor-search-match-current",
             Self::EditorUsageRead => "editor-usage-read",
             Self::EditorUsageWrite => "editor-usage-write",
+            Self::EditorBracketMatch => "editor-bracket-match",
         }
     }
 }

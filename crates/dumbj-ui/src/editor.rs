@@ -1274,6 +1274,12 @@ impl EditorView {
         let usages = self.usages.clone();
         let mut usage_index = usages.partition_point(|usage| usage.range.end <= visible_start);
         let problems = self.problems.clone();
+        let brackets = self
+            .syntax
+            .as_ref()
+            .filter(|tree| focused && tree.buffer_version() == buffer.version())
+            .and_then(|tree| tree.matching_brackets(self.model.caret()));
+        let bracket_color = theme::ui(cx, UiRole::EditorBracketMatch);
         let usage_read_color = theme::ui(cx, UiRole::EditorUsageRead);
         let usage_write_color = theme::ui(cx, UiRole::EditorUsageWrite);
 
@@ -1416,6 +1422,11 @@ impl EditorView {
                 };
                 backgrounds.push(band(x(usage.range.start), x(usage.range.end), color));
                 usage_index += 1;
+            }
+            for bracket in brackets.iter().flatten() {
+                if line_start <= bracket.start && bracket.start < line_end {
+                    backgrounds.push(band(x(bracket.start), x(bracket.end), bracket_color));
+                }
             }
             for problem in problems
                 .iter()

@@ -146,6 +146,77 @@ impl SyntaxTree {
     }
 }
 
+const BRACKETS: [(&str, &str); 4] = [("(", ")"), ("[", "]"), ("{", "}"), ("<", ">")];
+
+impl SyntaxTree {
+    /// The bracket just after `offset`, or else just before it, with its partner: the two
+    /// one-byte ranges in text order. Brackets are tokens of the grammar, so one inside a
+    /// string or a comment has no partner, and neither has a comparison's `<`.
+    #[must_use]
+    pub fn matching_brackets(&self, offset: ByteOffset) -> Option<[dumbj_text::ByteRange; 2]> {
+        let at = offset.get();
+        [Some(at), at.checked_sub(1)]
+            .into_iter()
+            .flatten()
+            .find_map(|start| self.bracket_pair_at(start))
+    }
+
+    fn bracket_pair_at(&self, start: usize) -> Option<[dumbj_text::ByteRange; 2]> {
+        let node = self
+            .tree()
+            .root_node()
+            .descendant_for_byte_range(start, start + 1)?;
+        if node.is_named() || node.child_count() > 0 || node.start_byte() != start {
+            return None;
+        }
+        let kind = node.kind();
+        let (open, close) = BRACKETS
+            .iter()
+            .find(|(open, close)| kind == *open || kind == *close)?;
+        let opening = kind == *open;
+        let parent = node.parent()?;
+        let mut cursor = parent.walk();
+        let siblings: Vec<_> = parent.children(&mut cursor).collect();
+        let position = siblings
+            .iter()
+            .position(|sibling| sibling.id() == node.id())?;
+        let mut depth = 0_usize;
+        let partner = if opening {
+            siblings[position + 1..].iter().find(|sibling| {
+                if sibling.kind() == *open {
+                    depth += 1;
+                } else if sibling.kind() == *close {
+                    if depth == 0 {
+                        return true;
+                    }
+                    depth -= 1;
+                }
+                false
+            })
+        } else {
+            siblings[..position].iter().rev().find(|sibling| {
+                if sibling.kind() == *close {
+                    depth += 1;
+                } else if sibling.kind() == *open {
+                    if depth == 0 {
+                        return true;
+                    }
+                    depth -= 1;
+                }
+                false
+            })
+        }?;
+        let range = |node: &tree_sitter::Node<'_>| {
+            ByteOffset(node.start_byte())..ByteOffset(node.end_byte())
+        };
+        Some(if opening {
+            [range(&node), range(partner)]
+        } else {
+            [range(partner), range(&node)]
+        })
+    }
+}
+
 fn is_scope(language: Language, kind: &str) -> bool {
     match language {
         Language::Java => matches!(

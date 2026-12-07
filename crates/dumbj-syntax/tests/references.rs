@@ -477,6 +477,53 @@ fn writes_are_assignment_targets() {
 }
 
 #[test]
+fn brackets_match_as_tokens_of_the_grammar() {
+    let pair = |language, source: &str, marker: &str, shift: usize| {
+        let buffer = Buffer::new(source);
+        let tree = parse(language, &buffer, || false).unwrap().unwrap();
+        let at = ByteOffset(source.find(marker).unwrap() + shift);
+        tree.matching_brackets(at)
+            .map(|[open, close]| (open.start.get(), close.start.get()))
+    };
+    let java = "class A { void m(List<String> a) { f(a[0], \"(\"); if (a < b) {} } }";
+    let at = |text: &str| java.find(text).unwrap();
+    assert_eq!(
+        pair(Language::Java, java, "(List", 0),
+        Some((at("(List"), at(") {")))
+    );
+    assert_eq!(
+        pair(Language::Java, java, ") {", 1),
+        Some((at("(List"), at(") {"))),
+        "just after the closing one"
+    );
+    assert_eq!(
+        pair(Language::Java, java, "<String", 0),
+        Some((at("<String"), at("> a")))
+    );
+    assert_eq!(
+        pair(Language::Java, java, "[0", 0),
+        Some((at("[0"), at("],")))
+    );
+    assert_eq!(
+        pair(Language::Java, java, "{ void", 0),
+        Some((at("{ void"), java.len() - 1))
+    );
+    assert_eq!(pair(Language::Java, java, "(\")", 0), None, "in a string");
+    assert_eq!(pair(Language::Java, java, "< b", 0), None, "less than");
+    assert_eq!(pair(Language::Java, java, "void", 1), None);
+    let kotlin = "fun m(a: Map<String, List<Int>>) { a.forEach { (k, v) -> g(k) } }";
+    let at = |text: &str| kotlin.find(text).unwrap();
+    assert_eq!(
+        pair(Language::Kotlin, kotlin, "{ (k", 0),
+        Some((at("{ (k"), at("} }")))
+    );
+    assert_eq!(
+        pair(Language::Kotlin, kotlin, "<String", 0),
+        Some((at("<String"), at(">) {")))
+    );
+}
+
+#[test]
 fn sticky_scopes_are_the_enclosing_headers() {
     let source =
         "class A {\n  @Override\n  void m() {\n    if (x) {\n      call();\n    }\n  }\n}\n";
