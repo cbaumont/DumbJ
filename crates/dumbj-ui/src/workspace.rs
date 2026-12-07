@@ -1890,7 +1890,9 @@ impl Render for Workspace {
         if let Some(pending) = self.pending_focus.take() {
             let focus = match pending {
                 PendingFocus::Hierarchy => self.hierarchy_window_focus.clone(),
-                PendingFocus::Results if self.chooser.is_some() => self.focus.clone(),
+                PendingFocus::Results if self.chooser.is_some() || self.peek_open() => {
+                    self.focus.clone()
+                }
                 PendingFocus::Results => self.find_window_focus.clone(),
             };
             window.focus(&focus, cx);
