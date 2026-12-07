@@ -1,5 +1,4 @@
 use std::sync::Arc;
-use std::sync::atomic::AtomicBool;
 use std::time::Duration;
 
 use dumbj_actions::Action;
@@ -13,6 +12,7 @@ use gpui::{
 
 use super::review::LeftContent;
 use super::{LeftTool, ToolWindowState, Workspace};
+use crate::cancel::CancelFlag;
 use crate::theme;
 
 const ROW_HEIGHT: f32 = 44.;
@@ -93,6 +93,7 @@ fn detail(pull: &PullRequestSummary) -> String {
 enum Listing {
     Loading,
     Loaded,
+    Stopped,
     Failed(String),
 }
 
@@ -103,6 +104,9 @@ pub(super) struct PullList {
     selected: usize,
     scroll: UniformListScrollHandle,
     task: Option<Task<()>>,
+    cancel: CancelFlag,
+    fetching: Option<u64>,
+    fetch: CancelFlag,
     pub(super) browsing: bool,
 }
 
@@ -115,6 +119,9 @@ impl PullList {
             selected: 0,
             scroll: UniformListScrollHandle::new(),
             task: None,
+            cancel: CancelFlag::default(),
+            fetching: None,
+            fetch: CancelFlag::default(),
             browsing: false,
         }
     }
@@ -172,6 +179,7 @@ impl Workspace {
         let list = &mut self.pull_list;
         let (filter, known) = (list.filter, self.session.github.clone());
         list.listing = Listing::Loading;
+        let cancel = list.cancel.renew();
         list.task = Some(cx.spawn(async move |this, cx| {
             if debounce {
                 cx.background_executor().timer(DEBOUNCE).await;
@@ -184,6 +192,7 @@ impl Workspace {
                     };
                     let pulls = github
                         .client
+                        .stopped_by(cancel)
                         .pull_requests(&github.repo, filter, &text)
                         .map_err(|error| error.to_string())?;
                     Ok::<_, String>((github, pulls))
@@ -207,6 +216,23 @@ impl Workspace {
             });
         }));
         cx.notify();
+    }
+
+    /// Stops the fetch of a pull request or the listing, whichever is running.
+    fn stop_pull_work(&mut self, cx: &mut Context<Self>) -> bool {
+        let list = &mut self.pull_list;
+        if let Some(number) = list.fetching.take() {
+            list.fetch.renew();
+            self.status_message = Some(format!("Stopped fetching #{number}"));
+        } else if list.task.is_some() && matches!(list.listing, Listing::Loading) {
+            list.cancel.renew();
+            list.task = None;
+            list.listing = Listing::Stopped;
+        } else {
+            return false;
+        }
+        cx.notify();
+        true
     }
 
     pub(super) fn pull_list_action(
@@ -233,7 +259,8 @@ impl Workspace {
                 return;
             }
             Action::Escape => {
-                if self.review_pull().is_some() {
+                if self.stop_pull_work(cx) {
+                } else if self.review_pull().is_some() {
                     self.browse_pulls(false, window, cx);
                 } else {
                     self.focus_fallback(window, cx);
@@ -266,18 +293,23 @@ impl Workspace {
             return;
         };
         self.status_message = Some(format!("Fetching #{}…", pull.number));
+        self.pull_list.fetching = Some(pull.number);
+        let cancel = self.pull_list.fetch.renew();
         let handle = window.window_handle();
         cx.spawn(async move |this, cx| {
             let (remote, number, base) =
                 (github.remote.clone(), pull.number, pull.base_ref.clone());
             let fetched = cx
-                .background_spawn(async move {
-                    repository.fetch_pull(&remote, number, &base, &AtomicBool::new(false))
-                })
+                .background_spawn(
+                    async move { repository.fetch_pull(&remote, number, &base, &cancel) },
+                )
                 .await;
             let _ = cx.update_window(handle, |_, window, cx| {
                 let _ = this.update(cx, |this, cx| match fetched {
-                    Ok(_) => {
+                    _ if this.pull_list.fetching != Some(number) => {}
+                    Ok(None) => this.pull_list.fetching = None,
+                    Ok(Some(_)) => {
+                        this.pull_list.fetching = None;
                         this.status_message = None;
                         let range =
                             format!("{}...{}", pull_base_ref(number), pull_head_ref(number));
@@ -292,6 +324,7 @@ impl Workspace {
                         this.begin_review(&range, Some(pull), window, cx);
                     }
                     Err(error) => {
+                        this.pull_list.fetching = None;
                         this.status_message = Some(format!("Cannot fetch #{number}: {error}"));
                         cx.notify();
                     }
@@ -383,6 +416,7 @@ impl Workspace {
         let selected = list.selected;
         let message = match &list.listing {
             Listing::Loading => Some("Loading…".to_owned()),
+            Listing::Stopped => Some("Stopped. Tab loads the next filter.".to_owned()),
             Listing::Failed(message) => Some(message.clone()),
             Listing::Loaded if pulls.is_empty() => Some("No open pull requests".to_owned()),
             Listing::Loaded => None,

@@ -9,6 +9,7 @@ use gpui::{AppContext, Context, Entity, Task, Window};
 
 use super::Workspace;
 use super::pulls::connect;
+use crate::cancel::CancelFlag;
 use crate::editor::{Block, BlockRow, BlockTone, EditorView};
 
 const WRAP_COLUMNS: usize = 100;
@@ -21,6 +22,7 @@ pub(super) struct PullThreads {
     viewed: Option<Vec<String>>,
     toggled: HashSet<String>,
     _task: Option<Task<()>>,
+    _cancel: CancelFlag,
 }
 
 fn wrap(text: &str, width: usize) -> Vec<String> {
@@ -203,6 +205,8 @@ impl Workspace {
             return;
         };
         let known = self.session.github.clone();
+        let flag = CancelFlag::default();
+        let cancel = flag.shared();
         let task = cx.spawn(async move |this, cx| {
             let loaded = cx
                 .background_spawn(async move {
@@ -216,18 +220,10 @@ impl Workspace {
                         name: pull.name,
                     };
                     let error = |error: dumbj_review::ReviewError| error.to_string();
-                    let details = github
-                        .client
-                        .pull_request(&repo, pull.number)
-                        .map_err(error)?;
-                    let threads = github
-                        .client
-                        .review_threads(&repo, pull.number)
-                        .map_err(error)?;
-                    let viewed = github
-                        .client
-                        .viewed_files(&repo, pull.number)
-                        .map_err(error)?;
+                    let client = github.client.stopped_by(cancel);
+                    let details = client.pull_request(&repo, pull.number).map_err(error)?;
+                    let threads = client.review_threads(&repo, pull.number).map_err(error)?;
+                    let viewed = client.viewed_files(&repo, pull.number).map_err(error)?;
                     Ok::<_, String>((github, details, threads, viewed))
                 })
                 .await;
@@ -261,6 +257,7 @@ impl Workspace {
             toggled: previous.map_or_else(HashSet::new, |pull| pull.toggled),
             viewed: None,
             _task: Some(task),
+            _cancel: flag,
         });
     }
 
@@ -616,6 +613,7 @@ mod tests {
             toggled: HashSet::new(),
             viewed: None,
             _task: None,
+            _cancel: CancelFlag::default(),
         };
         assert!(pull.expanded(&open));
         assert!(!pull.expanded(&resolved));

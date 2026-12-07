@@ -12,6 +12,8 @@ pub enum ReviewError {
     Api(String),
     #[error("unexpected GitHub response: {0}")]
     Decode(String),
+    #[error("the GitHub request was stopped")]
+    Cancelled,
     #[error(transparent)]
     Io(#[from] std::io::Error),
 }

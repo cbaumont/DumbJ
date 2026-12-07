@@ -263,4 +263,21 @@ mod tests {
         let ghe = Client::new("ghe.corp", "secret".into());
         assert!(format!("{ghe:?}").contains("https://ghe.corp/api/graphql"));
     }
+    #[test]
+    fn a_read_stops_soon_after_its_flag_is_raised() {
+        let silent = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = silent.local_addr().unwrap().port();
+        let flag = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let client = Client::with_endpoint(format!("http://127.0.0.1:{port}/graphql"), "t".into())
+            .stopped_by(flag.clone());
+        let raise = std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(100));
+            flag.store(true, std::sync::atomic::Ordering::Relaxed);
+        });
+        let started = std::time::Instant::now();
+        let result = client.mutate("query { viewer { login } }", serde_json::json!({}));
+        raise.join().unwrap();
+        assert!(matches!(result, Err(ReviewError::Cancelled)), "{result:?}");
+        assert!(started.elapsed() < std::time::Duration::from_secs(5));
+    }
 }

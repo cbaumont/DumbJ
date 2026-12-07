@@ -1,5 +1,7 @@
 use std::fmt;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{self, RecvTimeoutError};
 use std::time::Duration;
 
 use serde::de::DeserializeOwned;
@@ -15,7 +17,10 @@ pub struct Client {
     endpoint: String,
     token: String,
     agent: ureq::Agent,
+    cancelled: Option<Arc<AtomicBool>>,
 }
+
+const CANCEL_POLL: Duration = Duration::from_millis(25);
 
 impl fmt::Debug for Client {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -70,6 +75,61 @@ impl Client {
             endpoint,
             token,
             agent: config.into(),
+            cancelled: None,
+        }
+    }
+
+    /// A client whose requests return [`ReviewError::Cancelled`] soon after `cancelled` is
+    /// raised. The request itself is not taken back, so use it for reads only: a write
+    /// stopped this way may still have happened.
+    #[must_use]
+    pub fn stopped_by(&self, cancelled: Arc<AtomicBool>) -> Self {
+        Self {
+            endpoint: self.endpoint.clone(),
+            token: self.token.clone(),
+            agent: self.agent.clone(),
+            cancelled: Some(cancelled),
+        }
+    }
+
+    fn send(&self, body: String) -> Result<(u16, String), ReviewError> {
+        let request = self
+            .agent
+            .post(&self.endpoint)
+            .header("Authorization", format!("bearer {}", self.token))
+            .header("User-Agent", "dumbj")
+            .header("Content-Type", "application/json");
+        let exchange = move || {
+            let mut response = request
+                .send(body)
+                .map_err(|e| ReviewError::Http(e.to_string()))?;
+            let text = response
+                .body_mut()
+                .read_to_string()
+                .map_err(|e| ReviewError::Http(e.to_string()))?;
+            Ok((response.status().as_u16(), text))
+        };
+        let Some(cancelled) = &self.cancelled else {
+            return exchange();
+        };
+        let (sender, receiver) = mpsc::channel();
+        // The thread outlives a stopped request, for at most the request timeout.
+        std::thread::Builder::new()
+            .name("github-request".to_owned())
+            .spawn(move || {
+                let _ = sender.send(exchange());
+            })?;
+        loop {
+            if cancelled.load(Ordering::Relaxed) {
+                return Err(ReviewError::Cancelled);
+            }
+            match receiver.recv_timeout(CANCEL_POLL) {
+                Ok(result) => return result,
+                Err(RecvTimeoutError::Timeout) => {}
+                Err(RecvTimeoutError::Disconnected) => {
+                    return Err(ReviewError::Http("the request thread stopped".to_owned()));
+                }
+            }
         }
     }
 
@@ -84,19 +144,7 @@ impl Client {
         variables: Value,
     ) -> Result<T, ReviewError> {
         let body = serde_json::to_string(&Request { query, variables })?;
-        let mut response = self
-            .agent
-            .post(&self.endpoint)
-            .header("Authorization", format!("bearer {}", self.token))
-            .header("User-Agent", "dumbj")
-            .header("Content-Type", "application/json")
-            .send(body)
-            .map_err(|e| ReviewError::Http(e.to_string()))?;
-        let status = response.status().as_u16();
-        let text = response
-            .body_mut()
-            .read_to_string()
-            .map_err(|e| ReviewError::Http(e.to_string()))?;
+        let (status, text) = self.send(body)?;
         match status {
             200..=299 => {}
             401 => return Err(ReviewError::Unauthorized),
