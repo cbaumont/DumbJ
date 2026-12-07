@@ -58,6 +58,21 @@ fn hunk_at(hunks: &[Hunk], line: usize, line_count: usize) -> Option<&Hunk> {
     })
 }
 
+fn change_title(hunk: &Hunk) -> String {
+    let lines = |count: usize| {
+        if count == 1 {
+            "1 line".to_owned()
+        } else {
+            format!("{count} lines")
+        }
+    };
+    match hunk.kind {
+        HunkKind::Added => format!("Added {}; nothing here at HEAD", lines(hunk.new.len())),
+        HunkKind::Deleted => format!("Deleted {}; at HEAD", lines(hunk.old.len())),
+        HunkKind::Modified => format!("Changed {}; at HEAD", lines(hunk.new.len())),
+    }
+}
+
 fn head_line(hunks: &[Hunk], line: usize) -> Option<usize> {
     let (mut old_end, mut new_end) = (0, 0);
     for hunk in hunks {
@@ -155,6 +170,15 @@ impl EditorView {
         mark_of(&self.changes.hunks, line, self.model.buffer().line_count())
     }
 
+    /// What the change at the caret did, and the lines HEAD has there.
+    pub(crate) fn change_at_caret(&self) -> Option<(String, Vec<String>)> {
+        let line = self.model.caret_point().line.get();
+        let line_count = self.model.buffer().line_count();
+        let hunk = hunk_at(&self.changes.hunks, line, line_count)?;
+        let old = old_text(self.changes.base.as_ref()?, hunk);
+        Some((change_title(hunk), old.lines().map(str::to_owned).collect()))
+    }
+
     pub(super) fn go_to_change(&mut self, forward: bool, cx: &mut Context<Self>) {
         let line = self.model.caret_point().line.get();
         let Some(target) = neighbour(&self.changes.hunks, line, forward, |hunk| hunk.new.clone())
@@ -205,6 +229,23 @@ impl EditorView {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_change_is_titled_by_what_it_did() {
+        let hunk = |kind, old, new| Hunk { kind, old, new };
+        assert_eq!(
+            change_title(&hunk(HunkKind::Added, 1..1, 1..3)),
+            "Added 2 lines; nothing here at HEAD"
+        );
+        assert_eq!(
+            change_title(&hunk(HunkKind::Modified, 4..7, 4..5)),
+            "Changed 1 line; at HEAD"
+        );
+        assert_eq!(
+            change_title(&hunk(HunkKind::Deleted, 4..10, 4..4)),
+            "Deleted 6 lines; at HEAD"
+        );
+    }
 
     fn hunks() -> Vec<Hunk> {
         vec![

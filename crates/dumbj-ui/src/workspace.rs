@@ -841,6 +841,7 @@ impl Workspace {
             || self.vcs_popup_open();
         let popup_open = other_popup || self.search.is_some();
         match action {
+            _ if self.change_peek_takes(action) => true,
             Action::OpenFolder
             | Action::OpenRecent
             | Action::ShowMainMenu
@@ -990,6 +991,7 @@ impl Workspace {
             Action::GitBranches => self.open_branch_popup(window, cx),
             _ if action.is_pull_request_action() => self.pull_action(action, window, cx),
             Action::Annotate | Action::ShowAnnotatedCommit => self.annotate_action(action, cx),
+            Action::ShowChange => self.show_change(cx),
             Action::SelectIn | Action::CopyReference | Action::CopyPath => {
                 self.locate_action(action, window, cx);
             }

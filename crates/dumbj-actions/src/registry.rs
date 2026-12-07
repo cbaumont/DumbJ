@@ -122,6 +122,7 @@ pub enum Action {
     NextChange,
     PreviousChange,
     RollbackChangedLines,
+    ShowChange,
     ShowDiff,
     NextDiff,
     PreviousDiff,
@@ -791,6 +792,12 @@ const REGISTRY: &[ActionInfo] = &[
         Action::RollbackChangedLines,
         "vcs.rollback-lines",
         "Rollback Lines",
+        Scope::Editor,
+    ),
+    info(
+        Action::ShowChange,
+        "vcs.show-change",
+        "Show Change at Caret",
         Scope::Editor,
     ),
     info(

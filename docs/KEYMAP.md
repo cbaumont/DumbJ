@@ -119,6 +119,7 @@ Linux uses the `DumbJ` keymap (IntelliJ's `macOS For All` plus DumbJ's own actio
 | Next Change | `vcs.next-change` | `VcsShowNextChangeMarker` | `Ctrl+Alt+Shift+Down` / `Alt+Shift+PgDn` | `⌃⌥⇧Down` |
 | Previous Change | `vcs.previous-change` | `VcsShowPrevChangeMarker` | `Ctrl+Alt+Shift+Up` / `Alt+Shift+PgUp` | `⌃⌥⇧Up` |
 | Rollback Lines | `vcs.rollback-lines` | `Vcs.RollbackChangedLines` | `Ctrl+Alt+Z` | `⌥⌘Z` |
+| Show Change at Caret | `vcs.show-change` | `DumbJ.ShowChange`, `VcsShowCurrentChangeMarker` | `Ctrl+Alt+Shift+P, H` | `⌃⌥⇧P, H` |
 | Compare with the Same Repository Version | `vcs.show-diff` | `Compare.SameVersion` | `Ctrl+D` | `⌘D` |
 | Next Difference | `diff.next-difference` | `NextDiff` | `F7` | `F7` |
 | Previous Difference | `diff.previous-difference` | `PreviousDiff` | `Shift+F7` | `⇧F7` |

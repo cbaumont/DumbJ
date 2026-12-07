@@ -40,6 +40,8 @@ pub(super) struct Peek {
     exact: bool,
     /// Whether the header says how sure the answer is; a commit is neither.
     graded: bool,
+    /// Shows a change, so the change actions work while it is open.
+    change: bool,
     lines: Vec<PeekLine>,
     top: usize,
     scroll: UniformListScrollHandle,
@@ -341,11 +343,61 @@ impl Workspace {
             title,
             exact,
             graded: true,
+            change: false,
             lines,
             top: 0,
             scroll: UniformListScrollHandle::new(),
         });
         self.pending_focus = Some(super::PendingFocus::Results);
+        cx.notify();
+    }
+
+    /// Whether `action` is one the open popup of a change handles itself.
+    pub(super) fn change_peek_takes(&self, action: Action) -> bool {
+        let on_change = matches!(
+            action,
+            Action::NextChange | Action::PreviousChange | Action::RollbackChangedLines
+        );
+        on_change && self.smart.peek.as_ref().is_some_and(|peek| peek.change)
+    }
+
+    /// The HEAD text of the change at the caret. Rollback Lines and Next / Previous Change
+    /// keep working while it is open.
+    pub(super) fn show_change(&mut self, cx: &mut Context<Self>) {
+        let change = self
+            .active_editor()
+            .and_then(|editor| editor.read(cx).change_at_caret());
+        let Some((title, lines)) = change else {
+            self.status_message = Some("No change at the caret".to_owned());
+            cx.notify();
+            return;
+        };
+        let rollback = self
+            .shortcut(Action::RollbackChangedLines)
+            .map_or_else(String::new, |keys| format!(" · Rollback: {keys}"));
+        let generation = self.smart.next_generation();
+        self.show_peek(
+            generation,
+            format!("{title}{rollback}"),
+            code(lines),
+            true,
+            cx,
+        );
+        if let Some(peek) = self.smart.peek.as_mut() {
+            peek.graded = false;
+            peek.change = true;
+        }
+    }
+
+    fn change_peek_action(&mut self, action: Action, window: &mut Window, cx: &mut Context<Self>) {
+        self.smart.peek = None;
+        self.focus_fallback(window, cx);
+        if let Some(editor) = self.active_editor() {
+            editor.update(cx, |editor, cx| editor.handle_action(action, cx));
+        }
+        if action != Action::RollbackChangedLines {
+            self.show_change(cx);
+        }
         cx.notify();
     }
 
@@ -359,7 +411,13 @@ impl Workspace {
             return;
         };
         let last = peek.lines.len().saturating_sub(VISIBLE_ROWS);
+        let change = peek.change;
         match action {
+            Action::NextChange | Action::PreviousChange | Action::RollbackChangedLines
+                if change =>
+            {
+                self.change_peek_action(action, window, cx);
+            }
             Action::MoveUp => peek.top = peek.top.saturating_sub(1),
             Action::MoveDown => peek.top = (peek.top + 1).min(last),
             Action::MovePageUp => peek.top = peek.top.saturating_sub(VISIBLE_ROWS),
