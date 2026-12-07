@@ -142,6 +142,10 @@ impl EditorView {
     }
 
     /// The line of the HEAD text that `line` is, unless it was added or modified since.
+    pub(super) fn hunks(&self) -> &Arc<Vec<Hunk>> {
+        &self.changes.hunks
+    }
+
     pub(super) fn head_line(&self, line: usize) -> Option<usize> {
         self.changes.base.as_ref()?;
         head_line(&self.changes.hunks, line)

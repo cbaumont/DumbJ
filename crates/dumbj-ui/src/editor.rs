@@ -38,6 +38,7 @@ mod changes;
 mod diagnostics;
 mod diff_marks;
 mod editing;
+mod scroll_marks;
 mod semantic;
 
 use blocks::Slot;
@@ -269,6 +270,7 @@ pub(crate) struct EditorView {
     note_lines: Vec<(usize, usize)>,
     annotations: Option<Arc<Vec<String>>>,
     annotation_commits: Arc<Vec<String>>,
+    scroll_marks: Option<(scroll_marks::MarksKey, Arc<Vec<scroll_marks::Mark>>)>,
     annotation_width: usize,
     read_only: bool,
     editing: Option<EditingSwitch>,
@@ -463,6 +465,7 @@ impl EditorView {
             note_lines: Vec::new(),
             annotations: None,
             annotation_commits: Arc::new(Vec::new()),
+            scroll_marks: None,
             annotation_width: 0,
             read_only: true,
             editing: None,
@@ -1658,6 +1661,29 @@ impl EditorView {
             )
         });
 
+        let marks = self.scroll_marks();
+        let track_marks = scroll_marks::place(&marks, line_count, bounds.size.height / px(1.))
+            .into_iter()
+            .map(|mark| {
+                let (left, width) = match mark.lane {
+                    scroll_marks::Lane::Changes => (px(0.), px(3.)),
+                    scroll_marks::Lane::Marks => (px(4.), SCROLLBAR_WIDTH - px(4.)),
+                };
+                let mut color = theme::ui(cx, mark.role);
+                color.a = color.a.max(0.85);
+                fill(
+                    Bounds::new(
+                        point(
+                            bounds.right() - SCROLLBAR_WIDTH + left,
+                            bounds.top() + px(mark.top),
+                        ),
+                        size(width, px(mark.height)),
+                    ),
+                    color,
+                )
+            })
+            .collect();
+
         if let Some(benchmark) = self.benchmark.as_mut() {
             benchmark.layout_times.push(layout_started.elapsed());
         }
@@ -1697,6 +1723,7 @@ impl EditorView {
             placeholders,
             sticky,
             sticky_separator,
+            track_marks,
             scrollbar: scrollbar.map(|thumb| {
                 let color = theme::ui(cx, UiRole::TextFaint).opacity(0.35);
                 fill(thumb, color).corner_radii(px(4.))
@@ -1761,6 +1788,7 @@ struct EditorLayout {
     placeholders: Vec<(Point<Pixels>, ShapedLine)>,
     sticky: Vec<StickyRow>,
     sticky_separator: Option<PaintQuad>,
+    track_marks: Vec<PaintQuad>,
     scrollbar: Option<PaintQuad>,
 }
 
@@ -1869,6 +1897,9 @@ impl Element for EditorElement {
             }
             if let Some(separator) = layout.sticky_separator.take() {
                 window.paint_quad(separator);
+            }
+            for mark in layout.track_marks.drain(..) {
+                window.paint_quad(mark);
             }
             if let Some(scrollbar) = layout.scrollbar.take() {
                 window.paint_quad(scrollbar);
