@@ -96,8 +96,7 @@ pub fn action_id_map() -> Result<ActionIdMap, ActionMapError> {
 }
 
 pub fn default_bindings(platform: Platform) -> Result<Bindings, BuiltinError> {
-    let keymap = library()?.resolve(platform.default_keymap())?;
-    Ok(Bindings::new(&keymap, &action_id_map()?))
+    bindings_for(platform, None, &[])
 }
 
 /// Puts DumbJ's keymap for `base` into `library`, on top of `base`, and returns its name.
@@ -145,7 +144,9 @@ pub fn bindings_for(
     let name = if let Some(layer) = add_layer(&mut library, choice) {
         layer
     } else {
-        let layer = parent.and_then(|parent| add_layer(&mut library, &parent));
+        let layer = parent
+            .and_then(|parent| add_layer(&mut library, &parent))
+            .filter(|layer| layer != choice);
         if let (Some(layer), Some(file)) = (layer, library.get(choice)) {
             let rebased = file.rebased(choice, &layer);
             library.add(rebased);

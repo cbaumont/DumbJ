@@ -171,6 +171,19 @@ fn every_base_keymap_binds_what_the_default_binds() {
 }
 
 #[test]
+fn the_default_is_the_platform_base_under_either_name() {
+    for (platform, base, own) in [
+        (Platform::Linux, MACOS_FOR_ALL, builtin::DUMBJ_LINUX),
+        (Platform::MacOs, IDEA_MACOS, builtin::DUMBJ_MACOS),
+    ] {
+        let default = builtin::default_bindings(platform).unwrap();
+        assert_eq!(default.keymap_name(), own);
+        assert_eq!(bindings(platform, base), default);
+        assert_eq!(bindings(platform, own), default);
+    }
+}
+
+#[test]
 fn a_user_keymap_keeps_dumbj_actions_of_its_base() {
     let user = dumbj_actions::KeymapFile::parse(
         r#"<keymap version="1" name="Mine" parent="Default for GNOME">
