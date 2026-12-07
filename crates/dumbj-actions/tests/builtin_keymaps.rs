@@ -205,6 +205,57 @@ fn a_user_keymap_keeps_dumbj_actions_of_its_base() {
     assert!(builtin::bindings_for(Platform::Linux, None, &[taken]).is_err());
 }
 
+const GNOME_SHORTCUTS: &str = include_str!("../../../keymaps/gnome-shortcuts.txt");
+
+/// The strokes of GTK accelerators such as `<Control><Alt>Down`. Keys the keymaps cannot
+/// name (media keys, Print) are left out.
+fn gnome_strokes() -> Vec<dumbj_actions::KeyStroke> {
+    GNOME_SHORTCUTS
+        .lines()
+        .filter(|line| !line.starts_with('#'))
+        .filter_map(|line| line.split(' ').next())
+        .filter_map(|accelerator| {
+            let (modifiers, key) = accelerator.rsplit_once('>').unwrap_or(("", accelerator));
+            let awt: Vec<String> = modifiers
+                .split('>')
+                .filter(|modifier| !modifier.is_empty())
+                .map(|modifier| match modifier {
+                    "<Control" | "<Ctrl" | "<Primary" => "control".to_owned(),
+                    "<Super" => "meta".to_owned(),
+                    other => other.trim_start_matches('<').to_lowercase(),
+                })
+                .chain([key.to_uppercase()])
+                .collect();
+            awt.join(" ").parse().ok()
+        })
+        .collect()
+}
+
+#[test]
+fn every_action_keeps_a_shortcut_that_stock_gnome_does_not_take() {
+    let taken = gnome_strokes();
+    for canary in ["alt SPACE", "control alt F7", "control alt shift DOWN"] {
+        assert!(taken.contains(&canary.parse().unwrap()), "{canary}");
+    }
+    let bindings = builtin::default_bindings(Platform::Linux).unwrap();
+    let reaches_the_app = |shortcut: &Shortcut| match shortcut {
+        Shortcut::Keyboard { first, .. } => !taken.contains(first),
+        Shortcut::DoubleModifier(_) => true,
+        Shortcut::Mouse(_) | Shortcut::Unsupported(_) => false,
+    };
+    let lost: Vec<String> = bindings
+        .iter()
+        .filter(|(_, shortcuts)| {
+            shortcuts
+                .iter()
+                .any(|shortcut| matches!(shortcut, Shortcut::Keyboard { .. }))
+        })
+        .filter(|(_, shortcuts)| !shortcuts.iter().any(reaches_the_app))
+        .map(|(action, _)| action.to_string())
+        .collect();
+    assert_eq!(lost, [] as [String; 0]);
+}
+
 #[test]
 fn default_linux_bindings_dispatch() {
     let bindings: Bindings = builtin::default_bindings(Platform::Linux).unwrap();

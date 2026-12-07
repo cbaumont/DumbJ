@@ -31,8 +31,8 @@ Linux uses the `DumbJ` keymap (IntelliJ's `macOS For All` plus DumbJ's own actio
 | Go to File… | `navigate.goto-file` | `GotoFile` | `Ctrl+Shift+O` | `⇧⌘O` |
 | Go to Symbol… | `navigate.goto-symbol` | `GotoSymbol` | `Ctrl+Alt+O` | `⌥⌘O` |
 | File Structure | `navigate.file-structure` | `FileStructurePopup` | `Ctrl+F12` | `⌘F12` |
-| Find Usages | `navigate.find-usages` | `FindUsages` | `Alt+F7` | `⌥F7` |
-| Show Usages | `navigate.show-usages` | `ShowUsages` | `Ctrl+Alt+F7` | `⌥⌘F7` |
+| Find Usages | `navigate.find-usages` | `FindUsages` | `Alt+F7` / `Alt+Shift+7` | `⌥F7` |
+| Show Usages | `navigate.show-usages` | `ShowUsages` | `Ctrl+Alt+F7` / `Ctrl+Alt+7` | `⌥⌘F7` |
 | Find Tool Window | `tool-window.find` | `ActivateFindToolWindow` | `Alt+3` | `⌘3` |
 | Go to Implementation(s) | `navigate.goto-implementation` | `GotoImplementation` | `Ctrl+Alt+B` / `Ctrl+Alt+Click` | `⌥⌘B` / `⌥⌘Click` |
 | Go to Type Declaration | `navigate.goto-type-declaration` | `GotoTypeDeclaration` | `Ctrl+Shift+B` / `Ctrl+Shift+Click` | `⇧⌘B` / `⌃⇧B` / `⇧⌘Click` |
@@ -40,8 +40,8 @@ Linux uses the `DumbJ` keymap (IntelliJ's `macOS For All` plus DumbJ's own actio
 | Quick Definition | `navigate.quick-definition` | `QuickImplementations` | `Alt+Space` / `Ctrl+Y` | `⌥Space` / `⌘Y` |
 | Next Highlighted Error | `navigate.next-problem` | `GotoNextError` | `F2` | `F2` |
 | Previous Highlighted Error | `navigate.previous-problem` | `GotoPreviousError` | `Shift+F2` | `⇧F2` |
-| Next Method | `navigate.next-method` | `MethodDown` | `Ctrl+Alt+Down` | `⌃⇧Down` |
-| Previous Method | `navigate.previous-method` | `MethodUp` | `Ctrl+Alt+Up` | `⌃⇧Up` |
+| Next Method | `navigate.next-method` | `MethodDown` | `Ctrl+Alt+Down` / `Ctrl+Alt+PgDn` | `⌃⇧Down` |
+| Previous Method | `navigate.previous-method` | `MethodUp` | `Ctrl+Alt+Up` / `Ctrl+Alt+PgUp` | `⌃⇧Up` |
 | Go to Super Method | `navigate.goto-super-method` | `GotoSuperMethod` | `Ctrl+U` | `⌘U` |
 | Type Hierarchy | `navigate.type-hierarchy` | `TypeHierarchy` | `Ctrl+H` | `⌃H` |
 | Call Hierarchy | `navigate.call-hierarchy` | `CallHierarchy` | `Ctrl+Alt+H` | `⌃⌥H` |
@@ -112,8 +112,8 @@ Linux uses the `DumbJ` keymap (IntelliJ's `macOS For All` plus DumbJ's own actio
 | Move Line Up | `edit.move-line-up` | `MoveLineUp` | `Alt+Shift+Up` | `⌥⇧Up` |
 | Move Line Down | `edit.move-line-down` | `MoveLineDown` | `Alt+Shift+Down` | `⌥⇧Down` |
 | Comment with Line Comment | `edit.toggle-line-comment` | `CommentByLineComment` | `Ctrl+/` / `Ctrl+Num/` | `⌘/` / `⌘Num/` |
-| Next Change | `vcs.next-change` | `VcsShowNextChangeMarker` | `Ctrl+Alt+Shift+Down` | `⌃⌥⇧Down` |
-| Previous Change | `vcs.previous-change` | `VcsShowPrevChangeMarker` | `Ctrl+Alt+Shift+Up` | `⌃⌥⇧Up` |
+| Next Change | `vcs.next-change` | `VcsShowNextChangeMarker` | `Ctrl+Alt+Shift+Down` / `Alt+Shift+PgDn` | `⌃⌥⇧Down` |
+| Previous Change | `vcs.previous-change` | `VcsShowPrevChangeMarker` | `Ctrl+Alt+Shift+Up` / `Alt+Shift+PgUp` | `⌃⌥⇧Up` |
 | Rollback Lines | `vcs.rollback-lines` | `Vcs.RollbackChangedLines` | `Ctrl+Alt+Z` | `⌥⌘Z` |
 | Compare with the Same Repository Version | `vcs.show-diff` | `Compare.SameVersion` | `Ctrl+D` | `⌘D` |
 | Next Difference | `diff.next-difference` | `NextDiff` | `F7` | `F7` |
