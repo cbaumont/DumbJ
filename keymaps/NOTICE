@@ -9,10 +9,14 @@ macos-for-all.xml
   File:   src/main/resources/keymaps/macOS For All.xml
   Commit: 0e8783452a0d01cb65b39c6d59ade89b9da4e653
 
-idea-default.xml  (keymap "$default", parent of the other two)
+idea-default.xml  (keymap "$default", parent of the others)
 idea-macos.xml    (keymap "Mac OS X 10.5+", IntelliJ's "macOS" keymap)
+idea-xwin.xml     (keymap "Default for XWin", IntelliJ's default on Linux)
+idea-gnome.xml    (keymap "Default for GNOME")
   IntelliJ IDEA Community Edition, Copyright (C) JetBrains s.r.o.
   Source: https://github.com/JetBrains/intellij-community
   Files:  platform/platform-resources/src/keymaps/$default.xml
           platform/platform-resources/src/keymaps/Mac OS X 10.5+.xml
+          platform/platform-resources/src/keymaps/Default for XWin.xml
+          platform/platform-resources/src/keymaps/Default for GNOME.xml
   Commit: 39369fc9afeb46cfa68e197db4b8e834010f8966

@@ -34,15 +34,13 @@ pub struct RunOptions {
 
 pub fn run(options: RunOptions) -> Result<(), UiError> {
     let themes = config::Themes::load()?;
-    let config_dir = config_dir();
-    let loaded = config::load(config_dir.as_deref(), Settings::default());
     let platform = Platform::current();
-    let bindings = builtin::default_bindings(platform)?;
-    tracing::debug!(
-        keymap = bindings.keymap_name(),
-        unmapped = bindings.unmapped_intellij_actions().len(),
-        "keymap loaded; IntelliJ actions without a DumbJ action are ignored"
-    );
+    let config_dir = config_dir();
+    let defaults = config::Previous {
+        settings: Settings::default(),
+        bindings: builtin::default_bindings(platform)?,
+    };
+    let loaded = config::load(config_dir.as_deref(), platform, defaults);
     let RunOptions {
         paths,
         scroll_benchmark,
@@ -55,7 +53,7 @@ pub fn run(options: RunOptions) -> Result<(), UiError> {
             if let Err(error) = cx.text_system().add_fonts(assets::fonts()) {
                 tracing::error!(%error, "cannot load the bundled fonts");
             }
-            config::install(themes, loaded, cx);
+            config::install(themes, platform, loaded, cx);
             if let Some(dir) = config_dir {
                 config::watch(dir, cx);
             }
@@ -70,7 +68,7 @@ pub fn run(options: RunOptions) -> Result<(), UiError> {
                 files,
                 scroll_benchmark,
             };
-            workspace::open_window(cx, bindings, platform.shortcut_style(), open);
+            workspace::open_window(cx, open);
             cx.activate(true);
         });
     Ok(())

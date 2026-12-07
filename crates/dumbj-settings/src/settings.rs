@@ -3,6 +3,7 @@ use std::path::PathBuf;
 use thiserror::Error;
 
 pub const SETTINGS_FILE: &str = "settings.toml";
+pub const KEYMAPS_DIR: &str = "keymaps";
 
 #[derive(Debug, Error, PartialEq, Eq)]
 pub enum SettingsError {
@@ -34,9 +35,12 @@ impl ThemeChoice {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Settings {
     pub theme: ThemeChoice,
+    /// An IntelliJ keymap DumbJ ships or a file in the `keymaps` folder, by its `name`
+    /// attribute. `None` is the platform's default.
+    pub keymap: Option<String>,
 }
 
 impl Settings {
@@ -62,7 +66,8 @@ impl Settings {
                         ));
                     }
                 }
-                ("theme", None) => problems.push(format!("{key} must be a string")),
+                ("keymap", Some(name)) => settings.keymap = Some(name.to_owned()),
+                ("theme" | "keymap", None) => problems.push(format!("{key} must be a string")),
                 _ => problems.push(format!("unknown setting {key}")),
             }
         }
@@ -97,10 +102,12 @@ mod tests {
     }
 
     #[test]
-    fn the_theme_is_read() {
+    fn theme_and_keymap_are_read() {
         let (settings, problems) =
-            Settings::parse("theme = \"catppuccin-latte\"\n").unwrap_or_default();
+            Settings::parse("theme = \"catppuccin-latte\"\nkeymap = \"Default for GNOME\"\n")
+                .unwrap_or_default();
         assert_eq!(settings.theme, ThemeChoice::Latte);
+        assert_eq!(settings.keymap.as_deref(), Some("Default for GNOME"));
         assert_eq!(problems, [] as [String; 0]);
     }
 

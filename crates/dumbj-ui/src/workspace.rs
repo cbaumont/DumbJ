@@ -268,12 +268,7 @@ pub(crate) struct OpenOptions {
     pub(crate) scroll_benchmark: bool,
 }
 
-pub(crate) fn open_window(
-    cx: &mut App,
-    bindings: Bindings,
-    shortcut_style: ShortcutStyle,
-    open: OpenOptions,
-) {
+pub(crate) fn open_window(cx: &mut App, open: OpenOptions) {
     let OpenOptions {
         folder,
         files,
@@ -290,7 +285,7 @@ pub(crate) fn open_window(
     };
     let opened = cx.open_window(options, |window, cx| {
         cx.new(|cx| {
-            let mut workspace = Workspace::new(bindings, shortcut_style, cx);
+            let mut workspace = Workspace::new(cx);
             workspace.subscriptions.push(cx.observe_window_activation(
                 window,
                 |this: &mut Workspace, window, cx| {
@@ -349,7 +344,17 @@ fn starts_at_the_caret_symbol(action: Action) -> bool {
 }
 
 impl Workspace {
-    fn new(bindings: Bindings, shortcut_style: ShortcutStyle, cx: &mut Context<Self>) -> Self {
+    fn new(cx: &mut Context<Self>) -> Self {
+        let config = cx.global::<Config>();
+        let (bindings, style) = (config.bindings.clone(), config.platform.shortcut_style());
+        Self::with_bindings(bindings, style, cx)
+    }
+
+    fn with_bindings(
+        bindings: Bindings,
+        shortcut_style: ShortcutStyle,
+        cx: &mut Context<Self>,
+    ) -> Self {
         let [find, goto_line, search_input] = ["Search", "Line:Column", "Search"]
             .map(|placeholder| cx.new(|cx| TextInput::new(placeholder, cx)));
         let on_search_changed = cx.subscribe(&search_input, |this, _, _: &TextChanged, cx| {
@@ -731,12 +736,9 @@ impl Workspace {
                 if this.project.is_none() {
                     this.set_project(folder, window, cx);
                 } else {
-                    let (bindings, style) = (this.bindings.clone(), this.shortcut_style);
                     cx.defer(move |cx| {
                         open_window(
                             cx,
-                            bindings,
-                            style,
                             OpenOptions {
                                 folder: Some(folder),
                                 ..OpenOptions::default()
@@ -770,9 +772,13 @@ impl Workspace {
     }
 
     fn on_config_changed(&mut self, cx: &mut Context<Self>) {
-        let problems = &cx.global::<Config>().problems;
-        if !problems.is_empty() {
-            self.status_message = Some(problems.join("; "));
+        let config = cx.global::<Config>();
+        if !config.problems.is_empty() {
+            self.status_message = Some(config.problems.join("; "));
+        }
+        if config.bindings != self.bindings {
+            self.bindings = config.bindings.clone();
+            self.dispatcher = KeyDispatcher::new(&self.bindings);
         }
         cx.notify();
     }

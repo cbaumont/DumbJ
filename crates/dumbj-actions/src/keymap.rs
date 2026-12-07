@@ -99,6 +99,16 @@ impl KeymapFile {
         self.parent.as_deref()
     }
 
+    /// A copy under another name that inherits from `parent` instead.
+    #[must_use]
+    pub fn rebased(&self, name: &str, parent: &str) -> Self {
+        Self {
+            name: name.to_owned(),
+            parent: Some(parent.to_owned()),
+            ..self.clone()
+        }
+    }
+
     #[must_use]
     pub fn warnings(&self) -> &[String] {
         &self.warnings

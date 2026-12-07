@@ -74,8 +74,11 @@ fn every_vendored_keymap_parses_cleanly() {
         IDEA_DEFAULT,
         IDEA_MACOS,
         MACOS_FOR_ALL,
+        "Default for XWin",
+        "Default for GNOME",
         builtin::DUMBJ_LINUX,
         builtin::DUMBJ_MACOS,
+        builtin::DUMBJ_DEFAULT,
     ] {
         let file = library.get(name).unwrap();
         assert_eq!(file.warnings(), [] as [String; 0], "warnings in `{name}`");
@@ -118,27 +121,88 @@ fn every_action_with_an_intellij_shortcut_is_bound_on_both_platforms() {
     }
 }
 
+fn bindings(platform: Platform, base: &str) -> Bindings {
+    builtin::bindings_for(platform, Some(base), &[]).unwrap()
+}
+
 #[test]
 fn dumbj_shortcuts_do_not_clash_with_the_intellij_keymaps() {
-    let library = builtin::library().unwrap();
-    for platform in [Platform::Linux, Platform::MacOs] {
-        let keymap = library.resolve(platform.default_keymap()).unwrap();
-        let own: Vec<_> = keymap
-            .iter()
-            .filter(|(id, _)| id.starts_with("DumbJ."))
-            .collect();
-        assert_ne!(own.len(), 0);
-        for (id, shortcuts) in &own {
-            for (other, taken) in keymap.iter().filter(|(other, _)| other != id) {
-                for shortcut in *shortcuts {
-                    assert!(
-                        !taken.contains(shortcut),
-                        "{id} and {other} share {shortcut:?} on {platform:?}"
-                    );
+    let map = builtin::action_id_map().unwrap();
+    let own = |action: Action| map.intellij_ids(action).any(|id| id.starts_with("DumbJ."));
+    let mut clashes = Vec::new();
+    for (base, _) in builtin::BASE_KEYMAPS {
+        let bindings = bindings(Platform::Linux, base);
+        assert_ne!(
+            bindings.iter().filter(|(action, _)| own(*action)).count(),
+            0
+        );
+        for (action, shortcuts) in bindings.iter().filter(|(action, _)| own(*action)) {
+            for (other, taken) in bindings.iter().filter(|(other, _)| *other != action) {
+                for shortcut in shortcuts.iter().filter(|shortcut| taken.contains(shortcut)) {
+                    let keys = shortcut.display(ShortcutStyle::Linux).unwrap_or_default();
+                    clashes.push(format!("{base}: {action} and {other} share {keys}"));
                 }
             }
         }
     }
+    assert_eq!(clashes, [] as [String; 0]);
+}
+
+#[test]
+fn every_base_keymap_binds_what_the_default_binds() {
+    let default = builtin::default_bindings(Platform::Linux).unwrap();
+    let mut unbound = Vec::new();
+    for (base, _) in builtin::BASE_KEYMAPS {
+        let bindings = bindings(Platform::Linux, base);
+        for action in Action::all() {
+            if bindings.shortcuts(action).is_empty() && !default.shortcuts(action).is_empty() {
+                unbound.push(format!("{base}: {action}"));
+            }
+        }
+    }
+    // IntelliJ's GNOME keymap unbinds these two itself.
+    assert_eq!(
+        unbound,
+        [
+            "Default for GNOME: edit.move-line-up",
+            "Default for GNOME: edit.move-line-down"
+        ]
+    );
+}
+
+#[test]
+fn a_user_keymap_keeps_dumbj_actions_of_its_base() {
+    let user = dumbj_actions::KeymapFile::parse(
+        r#"<keymap version="1" name="Mine" parent="Default for GNOME">
+             <action id="GotoFile"><keyboard-shortcut first-keystroke="control P"/></action>
+           </keymap>"#,
+    )
+    .unwrap();
+    let mine =
+        builtin::bindings_for(Platform::Linux, Some("Mine"), std::slice::from_ref(&user)).unwrap();
+    let gnome = bindings(Platform::Linux, "Default for GNOME");
+    let shown = |bindings: &Bindings, action| -> Vec<String> {
+        bindings
+            .shortcuts(action)
+            .iter()
+            .filter_map(|shortcut| shortcut.display(ShortcutStyle::Linux))
+            .collect()
+    };
+    assert_eq!(mine.keymap_name(), "Mine");
+    assert_eq!(shown(&mine, Action::GotoFile), ["Ctrl+P"]);
+    for action in [Action::StartReview, Action::Back, Action::GotoClass] {
+        assert_eq!(shown(&mine, action), shown(&gnome, action), "{action}");
+    }
+    assert_ne!(shown(&mine, Action::StartReview), [] as [String; 0]);
+
+    let unknown = builtin::bindings_for(Platform::Linux, Some("Nope"), &[user]).unwrap_err();
+    assert_eq!(
+        unknown.to_string(),
+        "keymap \"Nope\" is not one of macOS For All, Mac OS X 10.5+, Default for XWin, \
+         Default for GNOME, $default, Mine"
+    );
+    let taken = dumbj_actions::KeymapFile::parse(r#"<keymap name="DumbJ"/>"#).unwrap();
+    assert!(builtin::bindings_for(Platform::Linux, None, &[taken]).is_err());
 }
 
 #[test]
