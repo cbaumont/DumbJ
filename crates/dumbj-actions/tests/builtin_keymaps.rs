@@ -108,6 +108,7 @@ fn every_action_with_an_intellij_shortcut_is_bound_on_both_platforms() {
                 .any(|shortcut| !matches!(shortcut, Shortcut::Unsupported(_)));
             let unbound_in_intellij = [
                 Action::OpenFolder,
+                Action::OpenRecent,
                 Action::ActivateHierarchyToolWindow,
                 Action::ExportReviewNotes,
             ];

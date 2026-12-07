@@ -10,6 +10,7 @@ pub enum Scope {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Action {
     OpenFolder,
+    OpenRecent,
     CloseTab,
     NextTab,
     PreviousTab,
@@ -179,6 +180,12 @@ const REGISTRY: &[ActionInfo] = &[
         Action::OpenFolder,
         "project.open-folder",
         "Open Folder…",
+        Scope::Window,
+    ),
+    info(
+        Action::OpenRecent,
+        "project.open-recent",
+        "Open Recent…",
         Scope::Window,
     ),
     info(Action::CloseTab, "tabs.close", "Close Tab", Scope::Window),

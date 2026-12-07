@@ -7,6 +7,7 @@ Linux uses the `DumbJ` keymap (IntelliJ's `macOS For All` plus DumbJ's own actio
 | Action | DumbJ ID | IntelliJ ID | Linux | macOS |
 |---|---|---|---|---|
 | Open Folder… | `project.open-folder` | `OpenFile` | — | — |
+| Open Recent… | `project.open-recent` | `ManageRecentProjects` | — | — |
 | Close Tab | `tabs.close` | `CloseContent` | `Ctrl+W` | `⌘W` |
 | Select Next Tab | `tabs.next` | `NextTab` | `Ctrl+Shift+]` | `⇧⌘]` / `⌃Right` |
 | Select Previous Tab | `tabs.previous` | `PreviousTab` | `Ctrl+Shift+[` | `⇧⌘[` / `⌃Left` |

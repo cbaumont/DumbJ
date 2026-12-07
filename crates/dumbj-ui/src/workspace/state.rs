@@ -1,6 +1,8 @@
 use std::path::{Path, PathBuf};
 
-use dumbj_settings::{OpenTab, ProjectState, RecentLocation, state_dir};
+use dumbj_settings::{
+    OpenTab, ProjectState, RecentLocation, RecentProjects, state_base, state_dir,
+};
 use dumbj_text::ByteOffset;
 use gpui::{AppContext, Context, Window};
 
@@ -11,6 +13,14 @@ pub(super) enum StateSave {
     Idle,
     Running,
     RunningStale,
+}
+
+#[derive(Default)]
+pub(super) struct SessionMemory {
+    /// Set while the last session's tabs reopen, which must not be recorded as visits.
+    restoring: bool,
+    /// Most recent first, for Open Recent.
+    pub(super) recent_projects: Vec<PathBuf>,
 }
 
 /// Library sources and files of a commit open from virtual paths; they are not the
@@ -54,6 +64,31 @@ impl Workspace {
                 let Some((dir, loaded)) = loaded else { return };
                 this.state_dir = Some(dir);
                 this.merge_loaded_state(loaded, window, cx);
+            });
+        })
+        .detach();
+    }
+
+    /// Reads the recent projects for Open Recent, first putting `opened` at their head.
+    pub(super) fn load_recent_projects(opened: Option<PathBuf>, cx: &mut Context<Self>) {
+        cx.spawn(async move |this, cx| {
+            let roots = cx
+                .background_spawn(async move {
+                    let base = state_base()?;
+                    let recent = match &opened {
+                        Some(root) => RecentProjects::remember(&base, root),
+                        None => RecentProjects::load(&base),
+                    };
+                    let mut roots = recent
+                        .inspect_err(|error| tracing::warn!(%error, "recent projects"))
+                        .ok()?
+                        .roots;
+                    roots.retain(|root| root.is_dir());
+                    Some(roots)
+                })
+                .await;
+            let _ = this.update(cx, |this, _| {
+                this.memory.recent_projects = roots.unwrap_or_default();
             });
         })
         .detach();
@@ -134,7 +169,7 @@ impl Workspace {
         if self.state.left_hidden {
             self.project_window = ToolWindowState::Hidden;
         }
-        self.restoring = true;
+        self.memory.restoring = true;
         for tab in &tabs {
             self.open_file(tab.path.clone(), window, cx);
             if let Some(editor) = self.active_editor() {
@@ -146,13 +181,13 @@ impl Workspace {
         if let Some(active) = active.filter(|_| !tabs.is_empty()) {
             self.activate_tab(active, window, cx);
         }
-        self.restoring = false;
+        self.memory.restoring = false;
         self.state.recent_files = recent_files;
         self.state.recent_locations = recent_locations;
     }
 
     fn capture_session(&mut self, cx: &gpui::App) -> bool {
-        if self.project.is_none() || self.restoring {
+        if self.project.is_none() || self.memory.restoring {
             return false;
         }
         let mut tabs = Vec::new();

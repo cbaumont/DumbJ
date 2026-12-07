@@ -259,13 +259,20 @@ impl ProjectState {
 /// thread.
 #[must_use]
 pub fn state_dir(root: &Path) -> Option<PathBuf> {
+    Some(state_dir_in(&state_base()?, root))
+}
+
+/// `$XDG_STATE_HOME/dumbj`, or under `$HOME/.local/state` without it. `None` when neither
+/// variable is set.
+#[must_use]
+pub fn state_base() -> Option<PathBuf> {
     let base = std::env::var_os("XDG_STATE_HOME")
         .map(PathBuf::from)
         .filter(|path| path.is_absolute())
         .or_else(|| {
             std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".local").join("state"))
         })?;
-    Some(state_dir_in(&base, root))
+    Some(base.join("dumbj"))
 }
 
 fn state_dir_in(base: &Path, root: &Path) -> PathBuf {
@@ -275,8 +282,7 @@ fn state_dir_in(base: &Path, root: &Path) -> PathBuf {
         identity.push(0);
         identity.extend_from_slice(commit.as_bytes());
     }
-    base.join("dumbj")
-        .join("projects")
+    base.join("projects")
         .join(format!("{:016x}", fnv1a(&identity)))
 }
 
@@ -523,7 +529,7 @@ mod tests {
         let first = state_dir_in(&base, &one);
         assert_eq!(first, state_dir_in(&base, &one));
         assert_ne!(first, state_dir_in(&base, &two));
-        assert!(first.starts_with(base.join("dumbj").join("projects")));
+        assert!(first.starts_with(base.join("projects")));
         std::fs::remove_dir_all(&dir).unwrap();
     }
 

@@ -1,4 +1,4 @@
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use dumbj_actions::{Action, Scope};
@@ -37,6 +37,7 @@ pub(super) enum SearchMode {
 pub(super) enum RecentKind {
     Files,
     Locations,
+    Projects,
 }
 
 const TABS: [(SearchMode, &str); 5] = [
@@ -59,6 +60,7 @@ struct Row {
 enum Target {
     Location(Location),
     Action { action: Action, enabled: bool },
+    Project(PathBuf),
 }
 
 impl Target {
@@ -182,7 +184,44 @@ fn recent_rows(state: &ProjectState, root: &Path, kind: RecentKind, query: &str)
             .iter()
             .filter_map(|place| recent_location_row(place, query))
             .collect(),
+        RecentKind::Projects => Vec::new(),
     };
+    if !query.trim().is_empty() {
+        scored.sort_by_key(|(score, _)| std::cmp::Reverse(*score));
+    }
+    scored.into_iter().map(|(_, row)| row).collect()
+}
+
+/// The other projects opened on this machine that match `query` by folder name or path.
+fn project_rows(
+    roots: &[PathBuf],
+    current: Option<&Path>,
+    home: Option<&Path>,
+    query: &str,
+) -> Vec<Row> {
+    let mut scored: Vec<(i32, Row)> = roots
+        .iter()
+        .filter(|root| Some(root.as_path()) != current)
+        .filter_map(|root| {
+            let name = file_name(root);
+            let shown = match home.and_then(|home| root.strip_prefix(home).ok()) {
+                Some(below) => format!("~/{}", below.display()),
+                None => root.display().to_string(),
+            };
+            let (matched, name, detail) = match fuzzy_match(query, &name) {
+                Some(found) => (found, name, shown),
+                None => (fuzzy_match(query, &shown)?, shown, String::new()),
+            };
+            let row = Row {
+                kind: "",
+                name,
+                positions: matched.positions,
+                detail,
+                target: Target::Project(root.clone()),
+            };
+            Some((matched.score, row))
+        })
+        .collect();
     if !query.trim().is_empty() {
         scored.sort_by_key(|(score, _)| std::cmp::Reverse(*score));
     }
@@ -362,6 +401,20 @@ impl Workspace {
         self.open_search(SearchMode::Project(scope), window, cx);
     }
 
+    pub(super) fn open_recent(
+        &mut self,
+        action: Action,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let kind = match action {
+            Action::RecentLocations => RecentKind::Locations,
+            Action::OpenRecent => RecentKind::Projects,
+            _ => RecentKind::Files,
+        };
+        self.open_search(SearchMode::Recent(kind), window, cx);
+    }
+
     pub(super) fn open_file_structure(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let file = self
             .active_index(cx)
@@ -373,11 +426,19 @@ impl Workspace {
     }
 
     fn run_recent_search(&mut self, kind: RecentKind, cx: &mut Context<Self>) {
-        let (Some(project), Some(popup)) = (self.project.as_ref(), self.search.as_mut()) else {
+        let Some(popup) = self.search.as_mut() else {
             return;
         };
         let query = self.search_input.read(cx).text().to_owned();
-        popup.rows = recent_rows(&self.state, &project.root, kind, &query);
+        let root = self.project.as_ref().map(|project| project.root.as_path());
+        popup.rows = match (kind, root) {
+            (RecentKind::Projects, _) => {
+                let home = std::env::var_os("HOME").map(PathBuf::from);
+                project_rows(&self.memory.recent_projects, root, home.as_deref(), &query)
+            }
+            (_, Some(root)) => recent_rows(&self.state, root, kind, &query),
+            (_, None) => Vec::new(),
+        };
         // The newest file is the one already open, so start on the one before it.
         popup.selected = usize::from(
             kind == RecentKind::Files && query.trim().is_empty() && popup.rows.len() > 1,
@@ -460,6 +521,10 @@ impl Workspace {
         let return_focus = self.search.take().and_then(|popup| popup.return_focus);
         match target {
             Some(Target::Location(location)) => self.navigate_to(location, window, cx),
+            Some(Target::Project(root)) => {
+                self.focus_fallback(window, cx);
+                self.open_project(root, window, cx);
+            }
             Some(Target::Action { action, .. }) => {
                 // The action runs where the user was, as its shortcut would have.
                 match return_focus {
@@ -620,6 +685,7 @@ impl Workspace {
                     .child(match kind {
                         RecentKind::Files => "Recent Files",
                         RecentKind::Locations => "Recent Locations",
+                        RecentKind::Projects => "Recent Projects",
                     })
             }
             SearchMode::Structure(_) => {
@@ -761,7 +827,7 @@ mod tests {
     fn offset(row: &Row) -> usize {
         match &row.target {
             Target::Location(location) => location.offset.get(),
-            Target::Action { .. } => 0,
+            Target::Action { .. } | Target::Project(_) => 0,
         }
     }
 
@@ -772,6 +838,21 @@ mod tests {
             .take(3)
             .map(|row| format!("{} [{}] {}", row.name, row.detail, row.target.usable()))
             .collect()
+    }
+
+    #[test]
+    fn recent_projects_leave_out_the_open_one_and_match_name_then_path() {
+        let roots = ["/home/u/code/shop", "/home/u/code/api", "/srv/tools"].map(PathBuf::from);
+        let rows = |query: &str| -> Vec<String> {
+            let current = Some(Path::new("/home/u/code/api"));
+            project_rows(&roots, current, Some(Path::new("/home/u")), query)
+                .iter()
+                .map(|row| format!("{} [{}]", row.name, row.detail))
+                .collect()
+        };
+        assert_eq!(rows(""), ["shop [~/code/shop]", "tools [/srv/tools]"]);
+        assert_eq!(rows("too"), ["tools [/srv/tools]"]);
+        assert_eq!(rows("code"), ["~/code/shop []"]);
     }
 
     #[test]

@@ -91,7 +91,7 @@ use navigation::{Chooser, Indexing, NavigationHistory};
 use popup::{popup_box, popup_layer};
 use review::{ReviewPrompt, ReviewWindow};
 use review_notes::NotePrompt;
-use search_popup::{RecentKind, SearchMode, SearchPopup};
+use search_popup::{SearchMode, SearchPopup};
 use state::StateSave;
 use usages::FindWindow;
 
@@ -257,7 +257,7 @@ pub(crate) struct Workspace {
     usages_cancel: std::sync::Arc<std::sync::atomic::AtomicBool>,
     pending_focus: Option<PendingFocus>,
     status_message: Option<String>,
-    restoring: bool,
+    memory: state::SessionMemory,
     editing: EditingSwitch,
     subscriptions: Vec<Subscription>,
 }
@@ -319,8 +319,9 @@ pub(crate) fn open_window(cx: &mut App, open: OpenOptions) {
                 });
                 true
             });
-            if let Some(folder) = folder {
-                workspace.set_project(folder, window, cx);
+            match folder {
+                Some(folder) => workspace.set_project(folder, window, cx),
+                None => Workspace::load_recent_projects(None, cx),
             }
             for file in files {
                 workspace.open_file(file, window, cx);
@@ -452,7 +453,7 @@ impl Workspace {
             usages_cancel: std::sync::Arc::default(),
             pending_focus: None,
             status_message: None,
-            restoring: false,
+            memory: state::SessionMemory::default(),
             editing: EditingSwitch::default(),
             subscriptions: [
                 on_find_changed,
@@ -568,6 +569,7 @@ impl Workspace {
         self.reset_smart(cx);
         self.start_indexing(root.clone(), cx);
         self.load_project_state(root.clone(), window, cx);
+        Self::load_recent_projects(Some(root.clone()), cx);
         self.start_jar_indexing(cx);
         self.project = Some(Project { root, name, tree });
         self.refresh_repository(cx);
@@ -746,22 +748,31 @@ impl Workspace {
             };
             let Some(folder) = folder else { return };
             let _ = this.update_in(cx, |this, window, cx| {
-                if this.project.is_none() {
-                    this.set_project(folder, window, cx);
-                } else {
-                    cx.defer(move |cx| {
-                        open_window(
-                            cx,
-                            OpenOptions {
-                                folder: Some(folder),
-                                ..OpenOptions::default()
-                            },
-                        );
-                    });
-                }
+                this.open_project(folder, window, cx);
             });
         })
         .detach();
+    }
+
+    /// In this window when it has no project yet, else in a new one.
+    fn open_project(&mut self, folder: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
+        if self.project.is_none() {
+            self.set_project(folder, window, cx);
+        } else if self
+            .project
+            .as_ref()
+            .is_some_and(|open| open.root != folder)
+        {
+            cx.defer(move |cx| {
+                open_window(
+                    cx,
+                    OpenOptions {
+                        folder: Some(folder),
+                        ..OpenOptions::default()
+                    },
+                );
+            });
+        }
     }
 
     fn close_find(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -829,7 +840,10 @@ impl Workspace {
             || self.vcs_popup_open();
         let popup_open = other_popup || self.search.is_some();
         match action {
-            Action::OpenFolder | Action::ShowMainMenu | Action::ToggleEditing => !popup_open,
+            Action::OpenFolder
+            | Action::OpenRecent
+            | Action::ShowMainMenu
+            | Action::ToggleEditing => !popup_open,
             Action::ShowContextMenu => {
                 !popup_open && self.focus_area(window, cx) == FocusArea::Editor
             }
@@ -949,11 +963,8 @@ impl Workspace {
                     self.goto_bookmark(digit, window, cx);
                 }
             }
-            Action::RecentFiles => {
-                self.open_search(SearchMode::Recent(RecentKind::Files), window, cx);
-            }
-            Action::RecentLocations => {
-                self.open_search(SearchMode::Recent(RecentKind::Locations), window, cx);
+            Action::RecentFiles | Action::RecentLocations | Action::OpenRecent => {
+                self.open_recent(action, window, cx);
             }
             Action::ToggleSmartMode => self.toggle_smart_mode(cx),
             Action::ToggleEditing => self.toggle_editing(cx),

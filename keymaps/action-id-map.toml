@@ -13,6 +13,7 @@
 
 [actions]
 OpenFile = "project.open-folder"
+ManageRecentProjects = "project.open-recent"
 CloseContent = "tabs.close"
 NextTab = "tabs.next"
 PreviousTab = "tabs.previous"

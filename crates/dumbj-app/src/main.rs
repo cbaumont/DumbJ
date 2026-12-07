@@ -1,5 +1,6 @@
 //! Usage: `dumbj [PATH]...`. A folder is opened as the project and files are opened in
-//! tabs; with only files, the first file's folder becomes the project.
+//! tabs; with only files, the first file's folder becomes the project; with no path, the
+//! last project is reopened.
 //! Set `DUMBJ_LOG` to a `tracing` filter (for example `debug` or `dumbj_ui=trace`) for
 //! more log output on stderr. `DUMBJ_SCROLL_BENCHMARK=1` scrolls through the opened file,
 //! logs frame-time statistics and exits.

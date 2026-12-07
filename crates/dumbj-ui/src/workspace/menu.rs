@@ -17,6 +17,7 @@ type Entries = &'static [Option<Action>];
 
 const FILE: Entries = &[
     Some(Action::OpenFolder),
+    Some(Action::OpenRecent),
     Some(Action::RecentFiles),
     None,
     Some(Action::CloseTab),

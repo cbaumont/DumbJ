@@ -15,7 +15,7 @@ mod workspace;
 use std::path::PathBuf;
 
 use dumbj_actions::builtin::{self, BuiltinError, Platform};
-use dumbj_settings::{Settings, ThemeError, config_dir};
+use dumbj_settings::{RecentProjects, Settings, ThemeError, config_dir, state_base};
 use thiserror::Error;
 
 #[derive(Debug, Error)]
@@ -32,6 +32,12 @@ pub struct RunOptions {
     pub scroll_benchmark: bool,
 }
 
+/// The project to reopen when DumbJ starts with no path.
+fn last_project() -> Option<PathBuf> {
+    let recent = RecentProjects::load(&state_base()?).ok()?;
+    recent.roots.into_iter().find(|root| root.is_dir())
+}
+
 pub fn run(options: RunOptions) -> Result<(), UiError> {
     let themes = config::Themes::load()?;
     let platform = Platform::current();
@@ -45,7 +51,10 @@ pub fn run(options: RunOptions) -> Result<(), UiError> {
         paths,
         scroll_benchmark,
     } = options;
-    let (folder, files) = workspace::resolve_cli_paths(&paths);
+    let (mut folder, files) = workspace::resolve_cli_paths(&paths);
+    if paths.is_empty() {
+        folder = last_project();
+    }
 
     gpui_platform::application()
         .with_assets(assets::Assets)
