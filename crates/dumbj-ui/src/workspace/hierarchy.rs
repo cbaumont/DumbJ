@@ -1,6 +1,6 @@
 use std::path::Path;
 use std::sync::Arc;
-use std::sync::atomic::AtomicBool;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use dumbj_actions::Action;
 use dumbj_index::{
@@ -64,6 +64,8 @@ pub(super) struct HierarchyWindow {
     selected: usize,
     scroll: UniformListScrollHandle,
     pub(super) state: ToolWindowState,
+    /// Stops the searches for callers still running for this tree.
+    cancel: Arc<AtomicBool>,
 }
 
 struct Prepared {
@@ -507,7 +509,9 @@ impl Workspace {
         } = prepared;
         let scroll = UniformListScrollHandle::new();
         scroll.scroll_to_item(selected, ScrollStrategy::Center);
+        self.cancel_hierarchy_loading();
         self.hierarchy_window = Some(HierarchyWindow {
+            cancel: Arc::default(),
             kind,
             index,
             name,
@@ -522,6 +526,24 @@ impl Workspace {
         });
         self.pending_focus = Some(super::PendingFocus::Hierarchy);
         cx.notify();
+    }
+
+    /// Stops what the tree is still loading and collapses those rows again. Says whether
+    /// anything was loading.
+    fn cancel_hierarchy_loading(&mut self) -> bool {
+        let Some(hierarchy) = self.hierarchy_window.as_mut() else {
+            return false;
+        };
+        hierarchy.cancel.store(true, Ordering::Relaxed);
+        hierarchy.cancel = Arc::default();
+        let mut loading = false;
+        for row in &mut hierarchy.rows {
+            if row.expansion == Expansion::Loading {
+                row.expansion = Expansion::Collapsed;
+                loading = true;
+            }
+        }
+        loading
     }
 
     fn expand_hierarchy_row(&mut self, row: usize, cx: &mut Context<Self>) {
@@ -542,11 +564,12 @@ impl Workspace {
         let Some(id) = target.symbol else { return };
         target.expansion = Expansion::Loading;
         let depth = target.depth + 1;
+        let cancel = hierarchy.cancel.clone();
         cx.notify();
         cx.spawn(async move |this, cx| {
             let search = index.clone();
             let found = cx
-                .background_spawn(async move { callers(&search, id, &AtomicBool::new(false)) })
+                .background_spawn(async move { callers(&search, id, &cancel) })
                 .await;
             let _ = this.update(cx, |this, cx| {
                 let Some(hierarchy) = this.hierarchy_window.as_mut() else {
@@ -556,8 +579,8 @@ impl Workspace {
                     .rows
                     .get(row)
                     .is_some_and(|r| r.symbol == Some(id) && r.expansion == Expansion::Loading);
-                if still_there {
-                    let children = caller_rows(&index, &found.unwrap_or_default(), depth);
+                if let (true, Some(found)) = (still_there, found) {
+                    let children = caller_rows(&index, &found, depth);
                     insert_children(&mut hierarchy.rows, row, children);
                 }
                 cx.notify();
@@ -635,7 +658,11 @@ impl Workspace {
                 }
             }
             Action::Enter => self.open_hierarchy_row(selected, window, cx),
-            Action::Escape => self.focus_fallback(window, cx),
+            Action::Escape => {
+                if !self.cancel_hierarchy_loading() {
+                    self.focus_fallback(window, cx);
+                }
+            }
             Action::Tab | Action::Unindent => self.switch_direction(cx),
             _ => {}
         }
