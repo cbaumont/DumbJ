@@ -1,9 +1,10 @@
 use std::path::{Path, PathBuf};
 
-use dumbj_settings::{ProjectState, RecentLocation, state_dir};
-use gpui::{AppContext, Context};
+use dumbj_settings::{OpenTab, ProjectState, RecentLocation, state_dir};
+use dumbj_text::ByteOffset;
+use gpui::{AppContext, Context, Window};
 
-use super::Workspace;
+use super::{ToolWindowState, Workspace};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum StateSave {
@@ -24,14 +25,20 @@ fn forget_missing_files(state: &mut ProjectState) {
     state.recent_files.retain(|path| path.exists());
     state.recent_locations.retain(|place| place.path.exists());
     state.bookmarks.retain(|bookmark| bookmark.path.exists());
+    state.retain_open_tabs(Path::exists);
 }
 
 impl Workspace {
-    pub(super) fn load_project_state(&mut self, root: PathBuf, cx: &mut Context<Self>) {
+    pub(super) fn load_project_state(
+        &mut self,
+        root: PathBuf,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) {
         self.state = ProjectState::default();
         self.editing.set(false);
         self.state_dir = None;
-        cx.spawn(async move |this, cx| {
+        cx.spawn_in(window, async move |this, cx| {
             let loaded = cx
                 .background_spawn(async move {
                     let dir = state_dir(&root)?;
@@ -43,10 +50,10 @@ impl Workspace {
                     Some((dir, state))
                 })
                 .await;
-            let _ = this.update(cx, |this, cx| {
+            let _ = this.update_in(cx, |this, window, cx| {
                 let Some((dir, loaded)) = loaded else { return };
                 this.state_dir = Some(dir);
-                this.merge_loaded_state(loaded, cx);
+                this.merge_loaded_state(loaded, window, cx);
             });
         })
         .detach();
@@ -54,7 +61,12 @@ impl Workspace {
 
     /// Puts the loaded state under what was recorded while it was loading (the files
     /// given on the command line open before the read finishes).
-    fn merge_loaded_state(&mut self, loaded: ProjectState, cx: &mut Context<Self>) {
+    fn merge_loaded_state(
+        &mut self,
+        loaded: ProjectState,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let early = std::mem::replace(&mut self.state, loaded);
         for path in early.recent_files.iter().rev() {
             self.state.record_file(path);
@@ -72,6 +84,11 @@ impl Workspace {
             }
         }
         self.editing.set(self.state.editing);
+        if self.tabs.is_empty() {
+            self.restore_session(window, cx);
+        } else {
+            self.remember_session(cx);
+        }
         self.refresh_bookmark_marks(cx);
         self.save_project_state(cx);
         self.smart_state_loaded(cx);
@@ -105,6 +122,73 @@ impl Workspace {
             });
         })
         .detach();
+    }
+
+    /// Reopens the tabs of the last session. Opening them must not count as the user
+    /// visiting the files, so the recent lists are put back afterwards.
+    fn restore_session(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let tabs = self.state.open_tabs.clone();
+        let active = self.state.active_tab;
+        let recent_files = self.state.recent_files.clone();
+        let recent_locations = self.state.recent_locations.clone();
+        if self.state.left_hidden {
+            self.project_window = ToolWindowState::Hidden;
+        }
+        self.restoring = true;
+        for tab in &tabs {
+            self.open_file(tab.path.clone(), window, cx);
+            if let Some(editor) = self.active_editor() {
+                editor.update(cx, |editor, cx| {
+                    editor.go_to_offset(ByteOffset(tab.offset), cx);
+                });
+            }
+        }
+        if let Some(active) = active.filter(|_| !tabs.is_empty()) {
+            self.activate_tab(active, window, cx);
+        }
+        self.restoring = false;
+        self.state.recent_files = recent_files;
+        self.state.recent_locations = recent_locations;
+    }
+
+    fn capture_session(&mut self, cx: &gpui::App) -> bool {
+        if self.project.is_none() || self.restoring {
+            return false;
+        }
+        let mut tabs = Vec::new();
+        let mut active = None;
+        for (index, tab) in self.tabs.iter().enumerate() {
+            if !tab.shows_working_file() || !is_project_file(&tab.path) {
+                continue;
+            }
+            if self.active == Some(index) {
+                active = Some(tabs.len());
+            }
+            tabs.push(OpenTab {
+                path: tab.path.clone(),
+                offset: tab.editor.read(cx).session_offset().get(),
+            });
+        }
+        let active = active.or_else(|| tabs.len().checked_sub(1));
+        let left_hidden = self.project_window == ToolWindowState::Hidden;
+        self.state.set_session(tabs, active, left_hidden)
+    }
+
+    /// Notes the open tabs and carets in the project state when they changed.
+    pub(super) fn remember_session(&mut self, cx: &mut Context<Self>) {
+        if self.capture_session(cx) {
+            self.save_project_state(cx);
+        }
+    }
+
+    /// For quit and window close, when there is no later moment to finish a save.
+    pub(super) fn save_session_blocking(&mut self, cx: &gpui::App) {
+        self.capture_session(cx);
+        if let Some(dir) = &self.state_dir
+            && let Err(error) = self.state.save(dir)
+        {
+            tracing::warn!(%error, "cannot save the project state");
+        }
     }
 
     pub(super) fn record_recent_file(&mut self, path: &Path, cx: &mut Context<Self>) {

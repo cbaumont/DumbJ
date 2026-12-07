@@ -47,6 +47,14 @@ pub struct Bookmark {
     pub mnemonic: Option<char>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OpenTab {
+    pub path: PathBuf,
+    /// Byte offset of the caret.
+    #[serde(default)]
+    pub offset: usize,
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ProjectState {
     /// Most recent first.
@@ -68,6 +76,14 @@ pub struct ProjectState {
     /// Width of the left tool windows in logical pixels.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub left_width: Option<u16>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub left_hidden: bool,
+    /// The tabs to reopen, left to right.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub open_tabs: Vec<OpenTab>,
+    /// Index into `open_tabs`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub active_tab: Option<usize>,
 }
 
 impl ProjectState {
@@ -84,6 +100,34 @@ impl ProjectState {
         std::fs::create_dir_all(dir)?;
         dumbj_text::disk::write_atomic(&dir.join(STATE_FILE), toml::to_string(self)?.as_bytes())?;
         Ok(())
+    }
+
+    /// Returns whether anything changed, so an unchanged session is not written again.
+    pub fn set_session(
+        &mut self,
+        tabs: Vec<OpenTab>,
+        active: Option<usize>,
+        left_hidden: bool,
+    ) -> bool {
+        let changed =
+            self.open_tabs != tabs || self.active_tab != active || self.left_hidden != left_hidden;
+        self.open_tabs = tabs;
+        self.active_tab = active;
+        self.left_hidden = left_hidden;
+        changed
+    }
+
+    /// Drops the tabs `keep` rejects; the active tab stays the same file, or becomes the
+    /// last one when its file went.
+    pub fn retain_open_tabs(&mut self, keep: impl Fn(&Path) -> bool) {
+        let active = self
+            .active_tab
+            .and_then(|index| self.open_tabs.get(index))
+            .map(|tab| tab.path.clone());
+        self.open_tabs.retain(|tab| keep(&tab.path));
+        self.active_tab = active
+            .and_then(|path| self.open_tabs.iter().position(|tab| tab.path == path))
+            .or_else(|| self.open_tabs.len().checked_sub(1));
     }
 
     pub fn record_file(&mut self, path: &Path) {
@@ -281,6 +325,36 @@ mod tests {
             offset: line * 10,
             text: format!("line {line}"),
         }
+    }
+
+    fn tab(path: &str) -> OpenTab {
+        OpenTab {
+            path: PathBuf::from(path),
+            offset: 7,
+        }
+    }
+
+    #[test]
+    fn the_session_round_trips_and_reports_changes() {
+        let dir = temp_dir("session");
+        let mut state = ProjectState::default();
+        assert!(state.set_session(vec![tab("/p/A.java"), tab("/p/B.kt")], Some(1), true));
+        assert!(!state.set_session(vec![tab("/p/A.java"), tab("/p/B.kt")], Some(1), true));
+        state.save(&dir).unwrap();
+        assert_eq!(ProjectState::load(&dir).unwrap(), state);
+    }
+
+    #[test]
+    fn dropping_open_tabs_keeps_the_active_file() {
+        let mut state = ProjectState::default();
+        state.set_session(vec![tab("a"), tab("b"), tab("c")], Some(2), false);
+        state.retain_open_tabs(|path| path != Path::new("a"));
+        assert_eq!(state.open_tabs, [tab("b"), tab("c")]);
+        assert_eq!(state.active_tab, Some(1));
+        state.retain_open_tabs(|path| path != Path::new("c"));
+        assert_eq!(state.active_tab, Some(0));
+        state.retain_open_tabs(|_| false);
+        assert_eq!(state.active_tab, None);
     }
 
     #[test]

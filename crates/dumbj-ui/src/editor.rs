@@ -743,6 +743,11 @@ impl EditorView {
         self.model.caret()
     }
 
+    /// The caret to reopen at: while the file loads, the one it will be given.
+    pub(crate) fn session_offset(&self) -> ByteOffset {
+        self.pending_offset.unwrap_or_else(|| self.model.caret())
+    }
+
     pub(crate) fn go_to_offset(&mut self, offset: ByteOffset, cx: &mut Context<Self>) {
         if matches!(self.state, LoadState::Loading) {
             self.pending_offset = Some(offset);

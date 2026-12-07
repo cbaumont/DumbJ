@@ -158,6 +158,7 @@ impl Workspace {
             self.refresh_repository(cx);
         } else {
             self.save_all(cx);
+            self.remember_session(cx);
         }
     }
 

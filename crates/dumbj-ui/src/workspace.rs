@@ -257,6 +257,7 @@ pub(crate) struct Workspace {
     usages_cancel: std::sync::Arc<std::sync::atomic::AtomicBool>,
     pending_focus: Option<PendingFocus>,
     status_message: Option<String>,
+    restoring: bool,
     editing: EditingSwitch,
     subscriptions: Vec<Subscription>,
 }
@@ -307,8 +308,17 @@ pub(crate) fn open_window(cx: &mut App, open: OpenOptions) {
                 .subscriptions
                 .push(cx.on_app_quit(|this: &mut Workspace, cx| {
                     this.save_all_blocking(cx);
+                    this.save_session_blocking(cx);
                     async {}
                 }));
+            let closing = cx.entity().downgrade();
+            window.on_window_should_close(cx, move |_, cx| {
+                let _ = closing.update(cx, |this, cx| {
+                    this.save_all_blocking(cx);
+                    this.save_session_blocking(cx);
+                });
+                true
+            });
             if let Some(folder) = folder {
                 workspace.set_project(folder, window, cx);
             }
@@ -442,6 +452,7 @@ impl Workspace {
             usages_cancel: std::sync::Arc::default(),
             pending_focus: None,
             status_message: None,
+            restoring: false,
             editing: EditingSwitch::default(),
             subscriptions: [
                 on_find_changed,
@@ -556,7 +567,7 @@ impl Workspace {
         self.session = pulls::Session::default();
         self.reset_smart(cx);
         self.start_indexing(root.clone(), cx);
-        self.load_project_state(root.clone(), cx);
+        self.load_project_state(root.clone(), window, cx);
         self.start_jar_indexing(cx);
         self.project = Some(Project { root, name, tree });
         self.refresh_repository(cx);
@@ -673,6 +684,7 @@ impl Workspace {
             self.diff_changed(left, cx);
         }
         self.update_title(window);
+        self.remember_session(cx);
         cx.notify();
     }
 
@@ -693,6 +705,7 @@ impl Workspace {
             self.find_open = false;
             self.focus_fallback(window, cx);
             self.update_title(window);
+            self.remember_session(cx);
             cx.notify();
         } else {
             self.activate_tab(next.min(self.tabs.len() - 1), window, cx);
