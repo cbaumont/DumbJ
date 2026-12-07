@@ -12,10 +12,10 @@ All crates live in `crates/`. Only `dumbj-ui` depends on GPUI; everything else i
 | `dumbj-jars` | Library sources from source jars and the JDK's `src.zip`, read in place | syntax, text |
 | `dumbj-search` | Find in Files | none |
 | `dumbj-vcs` | Git: `gix` for HEAD, the git CLI for the rest; line and word diffs | none |
-| `dumbj-review` | GitHub GraphQL client, tested against a mock server; `pulls` and `threads` examples | none |
+| `dumbj-review` | GitHub GraphQL client with stoppable reads, tested against a mock server; `pulls` and `threads` examples | none |
 | `dumbj-lsp` | Blocking LSP client, jdtls and kotlin-lsp presets, supervised sessions | text |
-| `dumbj-actions` | Action registry, keymap XML loader, key dispatcher, `KEYMAP.md` generator | none |
-| `dumbj-settings` | Themes as data, per-project state, review drafts | syntax |
+| `dumbj-actions` | Action registry, keymap XML loader, built-in keymaps and the layering of a chosen or user keymap, key dispatcher, `KEYMAP.md` generator | none |
+| `dumbj-settings` | Themes as data, the settings file, per-project state (with the open tabs), recent projects, review drafts | syntax |
 | `dumbj-ui` | GPUI front end | all of the above |
 | `dumbj-app` | The `dumbj` binary: CLI, logging, starts the UI | ui |
 
@@ -27,7 +27,9 @@ Inside `dumbj-ui`, logic that needs no GPUI types sits in plain modules (`editor
 
 ## Data flow
 
-- **Keys.** GPUI key event → `KeyDispatcher` (strokes, chords, double-tapped modifiers) → first *enabled* `Action` → `Workspace::perform`, routed by focus. Unhandled keys go to the focused field's input method. Bindings come only from the resolved keymap: vendored XML → parent inheritance → `action-id-map.toml`.
+- **Keys.** GPUI key event → `KeyDispatcher` (strokes, chords, double-tapped modifiers) → first *enabled* `Action` → `Workspace::perform`, routed by focus. Unhandled keys go to the focused field's input method. Bindings come only from the resolved keymap: vendored XML → parent inheritance → `action-id-map.toml`; the keymap is the platform's default, the one `settings.toml` names, or a user file from the config directory.
+- **Settings.** `dumbj-ui`'s `config` module reads `settings.toml` and the user keymaps into a `Config` global at start, and a background task compares their stamps (mtime and length) once a second. A change replaces the global; each `Workspace` observes it and takes the new theme and bindings. Problems are shown in the status bar, and what could be read still applies.
+- **Session.** A workspace writes its open tabs, carets and active tab to the project state when a tab opens, closes or is activated, when the window loses focus and when it closes, and reads them back when the project opens. The list of recent projects is one file beside the project states.
 - **Indexing.** A background walk (honouring `.gitignore`) parses files in parallel, taking unchanged files' facts from the SQLite cache (path, mtime, size), and produces an immutable `Index` snapshot that is replaced whole. A save re-indexes the saved files on top of the last snapshot; regaining focus, checkout and fetch walk again. Navigation is disabled until the first snapshot.
 - **Editing and saving.** Edits go through `EditorModel` and `History`; the syntax tree is shifted at once and reparsed in the background. A save writes atomically and only if the file's stamp on disk is the one last read or written; otherwise the conflict bar asks.
 - **Dumb, then exact.** Every navigation action computes the dumb result. With a ready server the exact request runs in the background against a 300 ms timer: an answer in time is shown alone; a later one replaces the dumb result if the caret has not moved. Semantic tokens, inlays and diagnostics carry the buffer version they describe and are shifted by edits until fresh ones arrive.
@@ -37,7 +39,7 @@ Inside `dumbj-ui`, logic that needs no GPUI types sits in plain modules (`editor
 
 - **UI thread:** GPUI's main thread. It only handles events, layout and paint. Per-frame work is bounded by the viewport (about 0.2 ms of layout for a 100k-line file in a release build).
 - **Background executor:** GPUI's thread pool, reached with `cx.background_spawn`. File reads, parsing, directory listing and search run there and report back with `entity.update`.
-- **Cancellation:** background work polls an `AtomicBool` (set when the view is dropped or the query changes); `parse` and `find_all` take a `cancelled` callback. Results from a superseded search are discarded.
+- **Cancellation:** background work polls an `AtomicBool` (set when the view is dropped or the query changes); `parse` and `find_all` take a `cancelled` callback. Results from a superseded search are discarded. A GitHub read is a blocking call, so it runs on its own thread and the caller stops waiting when the flag is raised (Decisions, 2026-12-07).
 - **Index work** runs on the background executor. The indexer walks and parses with the `ignore` crate's parallel walker inside one background task; Find Usages and the search popups each run one background task per query. Each task has an `AtomicBool` that is set when its handle is dropped (indexing) or when a newer query supersedes it (usages, search); the indexer and `find_usages` poll it and return `None` when cancelled. Go to Declaration, Go to Implementation and Go to Super Method resolve one symbol against the immutable `Index` directly on the UI thread, because each is a single lookup. Find in Files spreads its file reads over scoped threads inside its one background task.
 - No second async runtime. The job system with priorities (BRIEF §8) does not exist; each operation uses one task with its own cancel flag, as above.
 
@@ -224,4 +226,16 @@ A save re-indexes the saved files into a new snapshot instead of rerunning the w
 Files open read-only; a per-project switch (`editing` in the project state) lets edits through, and every editor of a working-tree file follows it, including the right side of a diff. Library files, revisions and deleted files stay read-only either way. Why: DumbJ is for reading and reviewing, so a stray keystroke should not change a file that autosave would then write. The switch shares IntelliJ's `ToggleReadOnlyAttribute` id, which has no default shortcut; Ctrl+Alt+Shift+E clashes with Find Text in IntelliJ's keymaps, so it sits under the Ctrl+Alt+Shift+P chord beside the smart-mode switch.
 
 ### 2026-12-06: GNOME's shortcuts are avoided in the keymap, not in a dialog
-Actions whose shortcut a stock Fedora GNOME takes (Show Usages, Next / Previous Change, Quick Definition's Alt+Space) get a second shortcut in `keymaps/dumbj-linux.xml`, and a test checks that keymap against a vendored list of stock Fedora GNOME shortcuts (BRIEF §6.3). Why: those keys never reach the app, and a first-launch dialog only helps users who do not know their own setup.
+Actions whose shortcut a stock Fedora GNOME takes (Find Usages, Show Usages, Next / Previous Method, Next / Previous Change, Quick Definition's Alt+Space) get a second shortcut in `keymaps/dumbj-linux.xml`, and a test checks that keymap against a vendored list of stock Fedora GNOME shortcuts (BRIEF §6.3). Why: those keys never reach the app, and a first-launch dialog only helps users who do not know their own setup.
+
+### 2026-12-07: Settings are one TOML file, polled
+`$XDG_CONFIG_HOME/dumbj/settings.toml` holds `theme` (`system`, `catppuccin-mocha`, `catppuccin-latte`) and `keymap` (a keymap's name); user keymaps are `keymaps/*.xml` beside it. The files are polled once a second off the UI thread and compared by mtime and length. Why polling: two small files do not justify a file-watcher dependency, and editors that save by renaming defeat a watch on the file itself. An unknown key or a bad value is reported and the rest of the file applies, so a typo never throws the whole configuration away. Per-project switches (smart mode, editing) stay in the project state: they are answers about one checkout, not preferences.
+
+### 2026-12-07: A chosen or imported keymap keeps DumbJ's own actions
+DumbJ's actions (review, smart mode, the Ctrl+Alt+Shift+P chord) live in three layers, one per family of IntelliJ base keymaps: `dumbj-linux` on macOS For All, `dumbj-macos` on Mac OS X 10.5+, `dumbj-default` on the Default family. Choosing a base by name selects its layer, and a user keymap whose parent is a base is re-parented onto that base's layer. Why: a keymap exported from IDEA inherits from an IntelliJ keymap and knows nothing of DumbJ's actions; without the layer, importing one would unbind every review action. Tests check each layer for clashes with its base.
+
+### 2026-12-07: A session is the open tabs, restored without their unsaved state
+The project state lists the open tabs with their carets, the active tab and whether the left tool window is hidden. Files that no longer exist are dropped on restore; diffs, revisions and library files are not restored. Starting with no path reopens the most recent project. Why this is enough: autosave means there is no unsaved text to keep, and a review is restored from its own state.
+
+### 2026-12-07: GitHub reads are abandoned, not aborted
+`Client::stopped_by` runs the blocking request on its own thread and returns `Cancelled` to the caller within 25 ms of the flag; the thread ends by itself, at the latest at the 30 s timeout. Only reads use it. Why not abort: blocking `ureq` has no handle to interrupt a request (2026-11-14, no async runtime), and a write that is "cancelled" after it left may still have happened, which is worse than waiting for it.

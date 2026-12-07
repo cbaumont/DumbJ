@@ -42,7 +42,7 @@ The stack is **Rust + GPUI, native desktop**, with these components:
 
 ### 4.1 Workspace and window layout (IDEA look and feel)
 
-- [~] Open a folder or a git repository as a project; remember recent projects, open tabs, tool-window layout and caret positions per project — CLI path, Open Folder; per-project state (recent files, bookmarks, review, drafts) is kept; no recent-projects list, layout not saved
+- [~] Open a folder or a git repository as a project; remember recent projects, open tabs, tool-window layout and caret positions per project — CLI path, Open Folder, Open Recent (30 projects); starting without a path reopens the last project; open tabs with their carets, the active tab and the hidden left tool window come back, with recent files, bookmarks, review and drafts; scroll positions and tool-window choice are not saved
 - [~] Editor tabs and splits (vertical/horizontal, drag tabs between splits) — open, close, next/previous; splits come later (§9)
 - [~] Tool windows with stripe buttons — Project, Review, Pull Requests (left stripe, with tooltips; drag the edge to resize, width kept per project); Git, Find and Hierarchy below; no docking choice
 - [~] Status bar: breadcrumb (path → symbol), branch, line:col, encoding, line endings, indent, LSP/indexing status — breadcrumb, branch, line:col, language, dumb/smart
@@ -54,7 +54,7 @@ The stack is **Rust + GPUI, native desktop**, with these components:
 - [x] Menu bar — File, Edit, View, Navigate, Git, Review: every window action with its shortcut; Main Menu (Alt+Backslash) and Context Menu (Menu key) open them from the keyboard
 - [x] Hide all tool windows
 - [x] Catppuccin Mocha as the default theme, with the official `catppuccin/palette` values exactly, syntax colours following Catppuccin's style guide and editor ports, and the palette mapped onto every UI surface (diff: added green, removed red, modified blue/yellow; blame age gradient; read vs write usages), checking contrast in diffs and popups. Themes are data files (a palette plus a role mapping), credited in `THIRD_PARTY_LICENSES`
-- [~] Catppuccin Latte as the light theme, following the system dark/light setting by default — loads and is tested; not selectable, no system dark/light
+- [x] Catppuccin Latte as the light theme, following the system dark/light setting by default — `theme = "system"` (the default) follows the desktop's dark/light setting live; `catppuccin-mocha` and `catppuccin-latte` pin one
 - [~] JetBrains Mono bundled (OFL), with ligatures on/off, line height and size settings — bundled, ligatures off; no font settings
 - [x] Openly licensed icons, never JetBrains assets — Lucide
 
@@ -67,18 +67,18 @@ The stack is **Rust + GPUI, native desktop**, with these components:
 - [~] LSP semantic tokens layered on top without flicker (fields vs locals vs statics, mutable, deprecated, unresolved) — for known token types
 - [~] Gutter: line numbers, folds, change markers, bookmarks, review-comment markers, implements/overrides icons — all but review-comment markers; change markers against HEAD
 - [~] Inlay hints from the server, toggleable — whole file, faint text; no toggle; tab stops after an inlay count its width
-- [~] Diagnostics from the server, read-only — underlines, message at the caret in the status bar, F2 / Shift+F2; hints left out; no gutter or scrollbar marks
-- [~] Inline blame for the caret line; Annotate gutter with age colouring and "annotate previous revision" — gutter column with date and author at HEAD, edited lines blank; no age colouring, no popup with the commit, no inline (end-of-line) blame
+- [~] Diagnostics from the server, read-only — underlines, message at the caret in the status bar, F2 / Shift+F2; hints left out; scrollbar marks; no gutter marks
+- [~] Inline blame for the caret line; Annotate gutter with age colouring and "annotate previous revision" — gutter column with date and author at HEAD, edited lines blank; Show Commit of the annotated line in a popup; no age colouring, no inline (end-of-line) blame
 - [x] Sticky lines
-- [ ] Indent guides, matching-bracket highlighting, soft wrap per file type
+- [~] Indent guides, matching-bracket highlighting, soft wrap per file type — the bracket at the caret and its partner are highlighted, from the syntax tree; indent guides and soft wrap come later (§9)
 - [~] Code folding, including "fold all comments / imports" — no "fold all comments" action
 - [x] Highlight usages of the symbol at the caret, read and write in different colours
-- [~] Scrollbar marks for errors, search hits, usages, changes and review comments — draggable thumb; no marks
+- [x] Scrollbar marks for errors, search hits, usages, changes and review comments — changes in a strip at the left of the track, the rest as ticks; an error wins a shared spot over a warning, a comment, a search hit and a usage
 - [x] Quick Documentation and Quick Definition from the keyboard (no mouse hover) — see 4.3
 - [~] Editing basics: multi-caret, column selection, Extend/Shrink Selection, comment toggle, move line/statement, duplicate/delete line, undo/redo with grouping, auto-indent, EditorConfig, encodings and line endings; no autocomplete in v1 — typing (IME), undo/redo with typing groups, Enter with auto-indent, Tab/Shift+Tab, cut/paste, duplicate/delete/move line, line comments, Extend/Shrink Selection, line endings kept; no multi-caret, column selection, move statement, block comments, bracket auto-close, EditorConfig or encodings other than UTF-8; navigation in an edited file uses its index entry from the last save
 - [x] Editing switch — off by default, per project: a Read-only / Editing button at the right of the status bar, Edit ▸ Toggle Editing, Ctrl+Alt+Shift+P, E; a refused keystroke says how to turn it on; turning it off saves unsaved edits
 - [x] Autosave (§2.5) — atomic; on tab switch, focus loss, close, quit and 15 s idle
-- [~] Files changed on disk — reload when unmodified, reload/keep prompt when modified (mouse-only); no merge
+- [~] Files changed on disk — reload when unmodified; reload/keep prompt when modified, with Reload from Disk and Keep My Edits as actions; no merge
 - [x] Caret movement, selection, copy, mouse selection
 - [x] Find in file with match count
 - [ ] Replace in file
@@ -89,18 +89,18 @@ All of these are popups in the IDEA style: fuzzy matching with CamelHump / initi
 
 - [x] Search Everywhere (double Shift), with tabs
 - [x] Go to File, Go to Class, Go to Symbol, Go to Line:Column
-- [ ] Find Action
+- [x] Find Action — the Actions tab of Search Everywhere; lists every action with its shortcut, disabled ones greyed
 - [~] Go to Declaration, Type Declaration, Implementation, Super Method — Type Declaration in smart mode only; an exact target in a file with unsaved edits is placed by its text on disk; dumb implementations come from project sources only (supertypes in the index, best guess), none inside libraries
 - [~] Library sources (§5.1) — Go to Declaration opens classes from Gradle/Maven source jars and the JDK `src.zip`, read in place, plus Kotlin top-level functions and properties (`println`, `listOf`) and Java static imports; extension functions called on a value (`x?.let`, `s.uppercase()`); overloads, and extensions whose receiver type is unknown or only a supertype fits (`list.map`), end in a chooser; no navigation inside library files, no decompiler
 - [x] Find Usages (tool window grouped by file) and Show Usages (popup) — exact usages in smart mode have no read/write split
 - [~] Quick Definition and Quick Documentation — hover in smart mode, else the comment above the best-guess target; plain text (Markdown emphasis stripped, long lines cut), not selectable; cannot open targets in jars or revisions
 - [x] File Structure popup
-- [~] Call Hierarchy and Type Hierarchy in the Hierarchy tool window — exact from the server with callers and callees, class hierarchy and supertypes; dumb mode has callers and the class hierarchy only; call sites are not listed per caller; Call Hierarchy cannot be cancelled
+- [~] Call Hierarchy and Type Hierarchy in the Hierarchy tool window — exact from the server with callers and callees, class hierarchy and supertypes; dumb mode has callers and the class hierarchy only; call sites are not listed per caller; Escape stops rows still loading
 - [x] Navigate Back / Forward across files
 - [x] Recent Files, Recent Locations — per project, kept in the state dir
-- [~] Find in Files: regex, case, whole word, file mask, scope, keyboard navigation through hits — directory scope, gitignore; toggles are mouse-only; Replace in Files comes later (§9)
+- [~] Find in Files: regex, case, whole word, file mask, scope, keyboard navigation through hits — directory scope, gitignore; Replace in Files comes later (§9)
 - [~] Bookmarks, anonymous and mnemonic, per project — gutter markers, list popup, kept in the state dir
-- [~] Copy Reference / Copy Path / Copy Permalink (URL to the line or range at the current commit) — Copy Permalink in a review only
+- [x] Copy Reference / Copy Path / Copy Permalink (URL to the line or range at the current commit) — Copy Reference gives `pkg.Class#member` (`path:line` from the project root when no symbol is certain at the caret); Copy Path the absolute path; Copy Permalink in a review only
 
 ### 4.3.1 Dumb navigation (tree-sitter) and smart navigation (LSP)
 
@@ -120,17 +120,17 @@ The dumb engine is the main engine, not a fallback. Make it as good as it can be
 
 ### 4.4 Version control and local review
 
-- [~] Change markers in the gutter, with a popup showing the old text and revert — added/modified/deleted against HEAD, Next/Previous Change, Rollback Lines; no popup
+- [x] Change markers in the gutter, with a popup showing the old text and revert — added/modified/deleted against HEAD, Next/Previous Change, Rollback Lines; Show Change at Caret shows the HEAD text, and those three keep working inside it
 - [~] Git log tool window: graph, filters (branch, author, path, date, text), commit details and changed files — lanes without compaction, ref labels, filter field (`text`, `author:`, `path:`, `branch:`, `since:`, `until:`, `lines:`), Enter opens a file's diff against the first parent; first 2000 commits; dates in UTC
 - [~] Branch popup: view and switch branches; compare branches through a local review — local and remote-tracking branches with a filter, checkout, fetch
-- [~] Diff viewer, side by side with word-level highlighting, full navigation from either side, ignore whitespace, synchronised scrolling, next/previous difference and file; of working tree vs HEAD, any two commits, branches, merge base, staged vs unstaged, file vs clipboard — against HEAD from the Project tree, any two revisions through a review; ignore whitespace is mouse-only; right side editable; the base side navigates in the working-tree index; no staged vs unstaged or clipboard
+- [~] Diff viewer, side by side with word-level highlighting, full navigation from either side, ignore whitespace, synchronised scrolling, next/previous difference and file; of working tree vs HEAD, any two commits, branches, merge base, staged vs unstaged, file vs clipboard — against HEAD from the Project tree, any two revisions through a review; right side editable; the base side navigates in the working-tree index; no staged vs unstaged or clipboard
 - [~] Local review mode: base and head, changes tree and diff, viewed tracking that resets when a file changes, local notes on lines or ranges exported as Markdown — opening Review with none in progress reviews uncommitted changes against HEAD; Start Review takes `base`, `base..head` or `base...head` with branch suggestions; F7/Shift+F7 continue into the next/previous file; notes are single-line, marked in the gutter, shown in the status bar and copied as Markdown; one review per project, not reopened on start
 - [x] File history — Show History and Show History for Selection, in the Git tool window
 - [x] Read-only by default: checkout and fetch are the only git writes — checkout saves every file first and refuses when git would overwrite local changes; fetch prunes and never prompts for credentials
 
 ### 4.5 Remote code review (GitHub first, GitLab later)
 
-- [~] Sign in with a token or the device flow; several accounts and hosts — the `gh` CLI's token; one GitHub remote per project (`origin` preferred); GitHub calls cannot be cancelled (30 s timeout)
+- [~] Sign in with a token or the device flow; several accounts and hosts — the `gh` CLI's token; one GitHub remote per project (`origin` preferred); reads can be stopped (Escape in the Pull Requests list); writes run to the 30 s timeout
 - [~] PR list (assigned, review requested, authored, all) with filters and search — Pull Requests tool window; open PRs only, first 50
 - [x] Opening a PR fetches into `refs/dumbj/pr/<n>/{head,base}` and reads revisions from git objects (no checkout), with Prune Review Refs; navigation works across the whole head revision
 - [~] Review threads inline in the diff, folded and expandable, resolved/outdated state — wrapped to the pane, pending state, next/previous, code fences and suggested changes set apart; inline Markdown not rendered, text not selectable; outdated threads sit on their original line
@@ -142,9 +142,9 @@ The dumb engine is the main engine, not a fallback. Make it as good as it can be
 
 ### 4.6 Settings and keymap
 
-- [ ] Settings are TOML files, reloaded live; common toggles are actions. No settings UI
-- [ ] Remapping is a user keymap file in the IntelliJ XML format; users can import a keymap exported from IDEA. No keymap editor
-- [~] Built-in keymaps: macOS For All (Linux default), IntelliJ macOS (macOS default), IntelliJ Default (GNOME/XWin) as a Linux option — the first two; not selectable
+- [~] Settings are TOML files, reloaded live; common toggles are actions. No settings UI — `$XDG_CONFIG_HOME/dumbj/settings.toml` with `theme` and `keymap`, polled once a second; a bad value is reported in the status bar and the rest applies; no font settings; toggles (smart mode, editing) are per-project actions, not settings
+- [x] Remapping is a user keymap file in the IntelliJ XML format; users can import a keymap exported from IDEA. No keymap editor — `$XDG_CONFIG_HOME/dumbj/keymaps/*.xml`, chosen by name with `keymap`; one whose parent is an IntelliJ keymap, as an export from IDEA is, keeps DumbJ's own actions
+- [x] Built-in keymaps: macOS For All (Linux default), IntelliJ macOS (macOS default), IntelliJ Default (GNOME/XWin) as a Linux option — `keymap = "macOS For All"`, `"Mac OS X 10.5+"`, `"Default for XWin"` or `"Default for GNOME"`
 - [x] Keymaps are IntelliJ-compatible XML data files (`<keymap name parent>`, `<action id>`, keyboard and mouse shortcuts), `parent` resolved on load
 - [x] One action registry (id, name, default shortcuts, context) that menus, Find Action and the keymap read; `docs/KEYMAP.md` is generated from it, checked by a test
 
@@ -284,7 +284,7 @@ One milestone at a time, each ending with a review package (see `CLAUDE.md`).
 
 1. **M0–M4 — done:** skeleton, dumb navigation for Java and Kotlin, git and local review, GitHub review, smart mode. What works is in §4.
 2. **M5 — Polish and packaging**, in three parts, each with its own review package:
-   - **M5a, polish:** Find Action, keyboard-only and cancellation gaps, settings file reloaded live, Catppuccin Latte with system dark/light, user keymap file and keymap choice, GNOME clash fixes in the keymap, session restore and recent projects, bracket matching, Annotate commit popup, Select In, scrollbar marks, Copy Reference, change marker popup.
+   - **M5a, polish — done, awaiting review:** Find Action, keyboard-only and cancellation gaps, settings file reloaded live, Catppuccin Latte with system dark/light, user keymap file and keymap choice, GNOME clash fixes in the keymap, session restore and recent projects, bracket matching, Annotate commit popup, Select In, scrollbar marks, Copy Reference, change marker popup.
    - **M5b, editing:** move statement, block comments, bracket auto-close, EditorConfig, Replace in file, non-UTF-8 files, then multi-caret, occurrence selection, Clone Caret and column selection.
    - **M5c, performance and packaging:** benchmarks against the budgets, fuzzing, RPM for Fedora, and a macOS build that compiles and runs in CI (no polish needed yet).
    - **Dropped:** settings UI, keymap editor, Flatpak, Catppuccin Frappé and Macchiato, GNOME conflict dialog, Structure, Bookmarks and Problems tool windows, navigation bar, whitespace rendering, right margin, rainbow brackets, distraction-free mode, mouse hover popups, Highlight Usages in File, Last Edit Location, Parameter Info, Jump to Source, Git branches pane, unified diff, collapsing unchanged diff regions.

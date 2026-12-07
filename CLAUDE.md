@@ -7,7 +7,7 @@ A native, keyboard-first code reading and review editor with IntelliJ IDEA's nav
 - Generated, never edit by hand: `docs/KEYMAP.md` (with the §6.2 action status), `THIRD_PARTY_LICENSES`.
 
 ## Milestone
-M5a (BRIEF §9). At each milestone end: update BRIEF §4 and ARCHITECTURE, write the review package (summary, run instructions, test status, known gaps, screenshots), push, and continue with the next milestone without waiting for approval. Ask only for decisions that are expensive to reverse.
+M5b (BRIEF §9); M5a awaits review. At each milestone end: update BRIEF §4 and ARCHITECTURE, write the review package (summary, run instructions, test status, known gaps, screenshots), push, and continue with the next milestone without waiting for approval. Ask only for decisions that are expensive to reverse.
 
 ## Working rules
 - Commit small, one logical change each, never mixing refactoring with features; gate each commit on `cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo nextest run`. Docs-only commits skip the gate.
