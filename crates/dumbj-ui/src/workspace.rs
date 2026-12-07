@@ -765,6 +765,16 @@ impl Workspace {
             || self.compose_open()
     }
 
+    fn project_popup_enabled(&self, action: Action) -> bool {
+        let blocked = self.goto_line_open || self.chooser.is_some() || self.vcs_popup_open();
+        let other = if action == Action::FindInPath {
+            self.search.is_some() || self.mnemonic_prompt.is_some()
+        } else {
+            self.find_in_files.is_some()
+        };
+        self.project.is_some() && !blocked && !other
+    }
+
     /// Whether `action` can run right now. The dispatcher skips disabled actions, so a
     /// shortcut shared by several actions reaches the one that applies, and an unusable
     /// shortcut falls through to text input.
@@ -798,21 +808,10 @@ impl Workspace {
             | Action::GotoClass
             | Action::GotoFile
             | Action::GotoSymbol => self.index.is_some() && !other_popup,
+            Action::FindAction => !other_popup,
             Action::FileStructure => has_editor && self.index.is_some() && !other_popup,
-            Action::RecentFiles | Action::RecentLocations => {
-                self.project.is_some()
-                    && !(self.goto_line_open
-                        || self.chooser.is_some()
-                        || self.find_in_files.is_some()
-                        || self.vcs_popup_open())
-            }
-            Action::FindInPath => {
-                self.project.is_some()
-                    && !(self.goto_line_open
-                        || self.chooser.is_some()
-                        || self.search.is_some()
-                        || self.mnemonic_prompt.is_some()
-                        || self.vcs_popup_open())
+            Action::RecentFiles | Action::RecentLocations | Action::FindInPath => {
+                self.project_popup_enabled(action)
             }
             Action::ToggleBookmark | Action::ToggleBookmarkWithMnemonic => {
                 has_editor && self.project.is_some() && !popup_open
@@ -896,6 +895,7 @@ impl Workspace {
             | Action::GotoFile
             | Action::GotoSymbol => self.open_project_search(action, window, cx),
             Action::FileStructure => self.open_file_structure(window, cx),
+            Action::FindAction => self.open_search(SearchMode::Actions, window, cx),
             Action::FindInPath => self.open_find_in_files(window, cx),
             Action::ToggleBookmark => self.toggle_bookmark(cx),
             Action::ToggleBookmarkWithMnemonic => self.open_mnemonic_prompt(window, cx),

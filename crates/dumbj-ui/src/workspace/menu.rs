@@ -71,6 +71,7 @@ const VIEW: Entries = &[
 
 const NAVIGATE: Entries = &[
     Some(Action::SearchEverywhere),
+    Some(Action::FindAction),
     Some(Action::GotoClass),
     Some(Action::GotoFile),
     Some(Action::GotoSymbol),

@@ -29,6 +29,7 @@ pub enum Action {
     Back,
     Forward,
     SearchEverywhere,
+    FindAction,
     GotoClass,
     GotoFile,
     GotoSymbol,
@@ -277,6 +278,12 @@ const REGISTRY: &[ActionInfo] = &[
         Action::SearchEverywhere,
         "navigate.search-everywhere",
         "Search Everywhere",
+        Scope::Window,
+    ),
+    info(
+        Action::FindAction,
+        "navigate.find-action",
+        "Find Action…",
         Scope::Window,
     ),
     info(

@@ -1,7 +1,7 @@
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use dumbj_actions::Action;
+use dumbj_actions::{Action, Scope};
 use dumbj_index::{
     FileId, HitTarget, Index, SearchHit, SearchScope, file_structure, fuzzy_match, search,
 };
@@ -10,8 +10,8 @@ use dumbj_settings::{ProjectState, RecentLocation};
 use dumbj_syntax::SymbolKind;
 use dumbj_text::ByteOffset;
 use gpui::{
-    Context, IntoElement, MouseButton, ScrollStrategy, UniformListScrollHandle, Window, div,
-    prelude::*, px, svg, uniform_list,
+    Context, FocusHandle, IntoElement, MouseButton, ScrollStrategy, UniformListScrollHandle,
+    Window, div, prelude::*, px, svg, uniform_list,
 };
 
 use super::Workspace;
@@ -30,6 +30,7 @@ pub(super) enum SearchMode {
     Project(SearchScope),
     Structure(FileId),
     Recent(RecentKind),
+    Actions,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -38,11 +39,12 @@ pub(super) enum RecentKind {
     Locations,
 }
 
-const SCOPES: [(SearchScope, &str); 4] = [
-    (SearchScope::All, "All"),
-    (SearchScope::Classes, "Classes"),
-    (SearchScope::Files, "Files"),
-    (SearchScope::Symbols, "Symbols"),
+const TABS: [(SearchMode, &str); 5] = [
+    (SearchMode::Project(SearchScope::All), "All"),
+    (SearchMode::Project(SearchScope::Classes), "Classes"),
+    (SearchMode::Project(SearchScope::Files), "Files"),
+    (SearchMode::Project(SearchScope::Symbols), "Symbols"),
+    (SearchMode::Actions, "Actions"),
 ];
 
 struct Row {
@@ -50,7 +52,19 @@ struct Row {
     name: String,
     positions: Vec<usize>,
     detail: String,
-    location: Location,
+    target: Target,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Target {
+    Location(Location),
+    Action { action: Action, enabled: bool },
+}
+
+impl Target {
+    fn usable(&self) -> bool {
+        !matches!(self, Self::Action { enabled: false, .. })
+    }
 }
 
 pub(super) struct SearchPopup {
@@ -59,6 +73,9 @@ pub(super) struct SearchPopup {
     selected: usize,
     scroll: UniformListScrollHandle,
     cancel: CancelFlag,
+    /// What could run and where the focus was before the popup took it.
+    enabled: Vec<Action>,
+    return_focus: Option<FocusHandle>,
 }
 
 fn kind_tag(kind: SymbolKind) -> &'static str {
@@ -98,16 +115,16 @@ fn row(index: &Index, hit: SearchHit, structure: bool) -> Option<Row> {
             } else {
                 (name.to_owned(), folder.to_owned())
             };
-            let location = Location {
+            let target = Target::Location(Location {
                 path: file.path.clone(),
                 offset: ByteOffset::ZERO,
-            };
+            });
             Some(Row {
                 kind: "file",
                 name,
                 positions: hit.positions,
                 detail,
-                location,
+                target,
             })
         }
         HitTarget::Symbol(id) => {
@@ -135,10 +152,10 @@ fn row(index: &Index, hit: SearchHit, structure: bool) -> Option<Row> {
                 name: symbol.name.clone(),
                 positions: hit.positions,
                 detail,
-                location: Location {
+                target: Target::Location(Location {
                     path: file.path.clone(),
                     offset: symbol.name_range.start,
-                },
+                }),
             })
         }
     }
@@ -146,7 +163,7 @@ fn row(index: &Index, hit: SearchHit, structure: bool) -> Option<Row> {
 
 fn source_label(mode: SearchMode) -> &'static str {
     match mode {
-        SearchMode::Recent(_) => "",
+        SearchMode::Recent(_) | SearchMode::Actions => "",
         _ => "dumb index",
     }
 }
@@ -204,10 +221,10 @@ fn recent_file_row(
             name,
             positions: matched.positions,
             detail,
-            location: Location {
+            target: Target::Location(Location {
                 path: path.to_path_buf(),
                 offset,
-            },
+            }),
         },
     ))
 }
@@ -229,12 +246,51 @@ fn recent_location_row(place: &RecentLocation, query: &str) -> Option<(i32, Row)
             name: place.text.clone(),
             positions,
             detail,
-            location: Location {
+            target: Target::Location(Location {
                 path: place.path.clone(),
                 offset: ByteOffset(place.offset),
-            },
+            }),
         },
     ))
+}
+
+/// Caret movement and the keys that drive the popup itself are left out.
+fn listed(action: Action) -> bool {
+    action != Action::FindAction
+        && (action.scope() != Scope::Text
+            || matches!(action, Action::Copy | Action::Cut | Action::Paste))
+}
+
+/// The actions that match `query`: the ones that can run first, then best match first.
+fn action_rows(
+    enabled: &[Action],
+    shortcut: impl Fn(Action) -> Option<String>,
+    query: &str,
+) -> Vec<Row> {
+    let mut scored: Vec<(bool, i32, Row)> = Action::all()
+        .filter(|action| listed(*action))
+        .filter_map(|action| {
+            let matched = fuzzy_match(query, action.title())?;
+            let enabled = enabled.contains(&action);
+            Some((
+                enabled,
+                matched.score,
+                Row {
+                    kind: "",
+                    name: action.title().to_owned(),
+                    positions: matched.positions,
+                    detail: shortcut(action).unwrap_or_default(),
+                    target: Target::Action { action, enabled },
+                },
+            ))
+        })
+        .collect();
+    if query.trim().is_empty() {
+        scored.sort_by_key(|(enabled, _, _)| !*enabled);
+    } else {
+        scored.sort_by_key(|(enabled, score, _)| (!*enabled, std::cmp::Reverse(*score)));
+    }
+    scored.into_iter().map(|(_, _, row)| row).collect()
 }
 
 fn find_rows(
@@ -244,7 +300,7 @@ fn find_rows(
     cancel: &AtomicBool,
 ) -> Option<Vec<Row>> {
     let (hits, structure) = match mode {
-        SearchMode::Recent(_) => return Some(Vec::new()),
+        SearchMode::Recent(_) | SearchMode::Actions => return Some(Vec::new()),
         SearchMode::Project(scope) => (
             search(index, query, scope, MAX_RESULTS, || {
                 cancel.load(Ordering::Relaxed)
@@ -268,12 +324,18 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) {
         let keep_query = self.search.is_some();
+        let (enabled, return_focus) = match self.search.take() {
+            Some(open) => (open.enabled, open.return_focus),
+            None => (self.enabled_actions(window, cx), window.focused(cx)),
+        };
         self.search = Some(SearchPopup {
             mode,
             rows: Vec::new(),
             selected: 0,
             scroll: UniformListScrollHandle::new(),
             cancel: CancelFlag::default(),
+            enabled,
+            return_focus,
         });
         if !keep_query {
             self.search_input
@@ -326,10 +388,31 @@ impl Workspace {
         cx.notify();
     }
 
-    pub(super) fn run_search(&mut self, cx: &mut Context<Self>) {
-        if let Some(SearchMode::Recent(kind)) = self.search.as_ref().map(|popup| popup.mode) {
-            self.run_recent_search(kind, cx);
+    fn run_action_search(&mut self, cx: &mut Context<Self>) {
+        let Some(enabled) = self.search.as_ref().map(|popup| popup.enabled.clone()) else {
             return;
+        };
+        let query = self.search_input.read(cx).text().to_owned();
+        let rows = action_rows(&enabled, |action| self.shortcut(action), &query);
+        if let Some(popup) = self.search.as_mut() {
+            popup.rows = rows;
+            popup.selected = 0;
+            popup.scroll.scroll_to_item(0, ScrollStrategy::Top);
+        }
+        cx.notify();
+    }
+
+    pub(super) fn run_search(&mut self, cx: &mut Context<Self>) {
+        match self.search.as_ref().map(|popup| popup.mode) {
+            Some(SearchMode::Recent(kind)) => {
+                self.run_recent_search(kind, cx);
+                return;
+            }
+            Some(SearchMode::Actions) => {
+                self.run_action_search(cx);
+                return;
+            }
+            _ => {}
         }
         let (Some(index), Some(popup)) = (self.active_index(cx), self.search.as_mut()) else {
             return;
@@ -366,12 +449,27 @@ impl Workspace {
     }
 
     fn accept_search(&mut self, row: usize, window: &mut Window, cx: &mut Context<Self>) {
-        let location = self
+        let target = self
             .search
-            .take()
-            .and_then(|popup| popup.rows.get(row).map(|row| row.location.clone()));
-        match location {
-            Some(location) => self.navigate_to(location, window, cx),
+            .as_ref()
+            .and_then(|popup| popup.rows.get(row))
+            .map(|row| row.target.clone());
+        if target.as_ref().is_some_and(|target| !target.usable()) {
+            return;
+        }
+        let return_focus = self.search.take().and_then(|popup| popup.return_focus);
+        match target {
+            Some(Target::Location(location)) => self.navigate_to(location, window, cx),
+            Some(Target::Action { action, .. }) => {
+                // The action runs where the user was, as its shortcut would have.
+                match return_focus {
+                    Some(focus) => window.focus(&focus, cx),
+                    None => self.focus_fallback(window, cx),
+                }
+                if self.is_enabled(action, window, cx) {
+                    self.perform(action, window, cx);
+                }
+            }
             None => self.focus_fallback(window, cx),
         }
         cx.notify();
@@ -404,13 +502,11 @@ impl Workspace {
             }
             Action::Escape => self.close_search(window, cx),
             Action::Tab => {
-                if let SearchMode::Project(scope) = popup.mode {
-                    let position = SCOPES.iter().position(|(candidate, _)| *candidate == scope);
-                    let next = SCOPES.get((position.unwrap_or(0) + 1) % SCOPES.len());
-                    if let Some((next, _)) = next {
-                        popup.mode = SearchMode::Project(*next);
-                        self.run_search(cx);
-                    }
+                let position = TABS.iter().position(|(tab, _)| *tab == popup.mode);
+                let next = position.and_then(|at| TABS.get((at + 1) % TABS.len()));
+                if let Some((next, _)) = next {
+                    popup.mode = *next;
+                    self.run_search(cx);
                 }
             }
             _ => {
@@ -428,6 +524,7 @@ impl Workspace {
         cx: &Context<Self>,
     ) -> impl IntoElement {
         let selected = index == popup.selected;
+        let usable = row.target.usable();
         let mut runs: Vec<(String, bool)> = Vec::new();
         for (offset, c) in row.name.char_indices() {
             let matched = row.positions.contains(&offset);
@@ -440,10 +537,10 @@ impl Workspace {
             .flex()
             .flex_none()
             .children(runs.into_iter().map(|(text, matched)| {
-                let role = if matched {
-                    UiRole::Accent
-                } else {
-                    UiRole::Text
+                let role = match (matched, usable) {
+                    (true, _) => UiRole::Accent,
+                    (false, true) => UiRole::Text,
+                    (false, false) => UiRole::TextFaint,
                 };
                 div().text_color(theme::ui(cx, role)).child(text)
             }));
@@ -488,12 +585,12 @@ impl Workspace {
 
     fn render_search_header(&self, mode: SearchMode, cx: &mut Context<Self>) -> gpui::Div {
         match mode {
-            SearchMode::Project(scope) => {
+            SearchMode::Project(_) | SearchMode::Actions => {
                 div()
                     .flex()
                     .gap(px(4.))
-                    .children(SCOPES.iter().map(|(candidate, label)| {
-                        let active = *candidate == scope;
+                    .children(TABS.iter().map(|(candidate, label)| {
+                        let active = *candidate == mode;
                         let role = if active {
                             UiRole::Text
                         } else {
@@ -511,7 +608,7 @@ impl Workspace {
                                 MouseButton::Left,
                                 cx.listener(move |this, _, window, cx| {
                                     cx.stop_propagation();
-                                    this.open_search(SearchMode::Project(candidate), window, cx);
+                                    this.open_search(candidate, window, cx);
                                 }),
                             )
                             .child(*label)
@@ -661,6 +758,48 @@ mod tests {
         }])
     }
 
+    fn offset(row: &Row) -> usize {
+        match &row.target {
+            Target::Location(location) => location.offset.get(),
+            Target::Action { .. } => 0,
+        }
+    }
+
+    fn actions(enabled: &[Action], query: &str) -> Vec<String> {
+        let shortcut = |action| (action == Action::GotoFile).then(|| "Ctrl+Shift+O".to_owned());
+        action_rows(enabled, shortcut, query)
+            .iter()
+            .take(3)
+            .map(|row| format!("{} [{}] {}", row.name, row.detail, row.target.usable()))
+            .collect()
+    }
+
+    #[test]
+    fn actions_match_by_title_with_the_runnable_ones_first() {
+        assert_eq!(
+            actions(&[Action::GotoFile, Action::GotoLine], "goto"),
+            [
+                "Go to File… [Ctrl+Shift+O] true",
+                "Go to Line:Column… [] true",
+                "Go to Class… [] false",
+            ]
+        );
+    }
+
+    #[test]
+    fn actions_leave_out_caret_keys_and_find_action_itself() {
+        assert!(
+            actions(&[], "Move Caret Up")
+                .iter()
+                .all(|row| !row.starts_with("Move Caret Up"))
+        );
+        assert!(
+            actions(&[], "Find Action")
+                .iter()
+                .all(|row| !row.starts_with("Find Action"))
+        );
+    }
+
     fn rows(mode: SearchMode, query: &str) -> Vec<String> {
         find_rows(&index(), mode, query, &AtomicBool::new(false))
             .unwrap_or_default()
@@ -671,7 +810,7 @@ mod tests {
                     row.kind,
                     row.name,
                     row.detail,
-                    row.location.offset.get()
+                    offset(row)
                 )
             })
             .collect()
@@ -737,14 +876,7 @@ mod tests {
     fn recent(kind: RecentKind, query: &str) -> Vec<String> {
         recent_rows(&recent_state(), Path::new("/p"), kind, query)
             .iter()
-            .map(|row| {
-                format!(
-                    "{} [{}] @{}",
-                    row.name,
-                    row.detail,
-                    row.location.offset.get()
-                )
-            })
+            .map(|row| format!("{} [{}] @{}", row.name, row.detail, offset(row)))
             .collect()
     }
 

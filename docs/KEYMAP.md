@@ -26,6 +26,7 @@ Linux uses the `DumbJ` keymap (IntelliJ's `macOS For All` plus DumbJ's own actio
 | Back | `navigate.back` | `Back` | `Ctrl+Alt+Left` / `Ctrl+[` / `Mouse Back` | `⌘[` / `⌥⌘Left` / `Mouse Back` |
 | Forward | `navigate.forward` | `Forward` | `Ctrl+Alt+Right` / `Ctrl+]` / `Mouse Forward` | `⌘]` / `⌥⌘Right` / `Mouse Forward` |
 | Search Everywhere | `navigate.search-everywhere` | `SearchEverywhere` | `Shift Shift` | `Shift Shift` |
+| Find Action… | `navigate.find-action` | `GotoAction` | `Ctrl+Shift+A` | `⇧⌘A` |
 | Go to Class… | `navigate.goto-class` | `GotoClass` | `Ctrl+O` | `⌘O` |
 | Go to File… | `navigate.goto-file` | `GotoFile` | `Ctrl+Shift+O` | `⇧⌘O` |
 | Go to Symbol… | `navigate.goto-symbol` | `GotoSymbol` | `Ctrl+Alt+O` | `⌥⌘O` |
@@ -154,4 +155,4 @@ Linux uses the `DumbJ` keymap (IntelliJ's `macOS For All` plus DumbJ's own actio
 
 ## Not implemented yet
 
-Required by BRIEF §6.2: `GotoAction`, `SelectIn`, `Replace`, `SelectNextOccurrence`, `UnselectPreviousOccurrence`, `SelectAllOccurrences`, `EditorCloneCaretAbove`, `EditorCloneCaretBelow`, `EditorToggleColumnMode`, `CommentByBlockComment`, `MoveStatementUp`, `MoveStatementDown`, `JumpToLastWindow`, `Vcs.QuickListPopupAction`, `RecentChanges`, `CopyReference`.
+Required by BRIEF §6.2: `SelectIn`, `Replace`, `SelectNextOccurrence`, `UnselectPreviousOccurrence`, `SelectAllOccurrences`, `EditorCloneCaretAbove`, `EditorCloneCaretBelow`, `EditorToggleColumnMode`, `CommentByBlockComment`, `MoveStatementUp`, `MoveStatementDown`, `JumpToLastWindow`, `Vcs.QuickListPopupAction`, `RecentChanges`, `CopyReference`.
