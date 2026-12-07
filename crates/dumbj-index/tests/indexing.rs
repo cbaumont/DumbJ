@@ -54,6 +54,28 @@ fn looks_symbols_up_by_name_package_and_fqn() {
     assert_eq!(fqns("label"), ["com.shop.core.label"]);
     assert_eq!(fqns("nope"), [] as [String; 0]);
 
+    let references = |name: &str| -> Vec<String> {
+        index
+            .symbols_named(name)
+            .iter()
+            .map(|id| index.reference_text(*id))
+            .collect()
+    };
+    assert_eq!(
+        references("add"),
+        [
+            "com.shop.app.Cart#add",
+            "com.shop.core.Money#add",
+            "com.shop.core.Catalog#add"
+        ]
+    );
+    assert_eq!(references("Currency"), ["com.shop.core.Money.Currency"]);
+    assert_eq!(references("label"), ["com.shop.core.label"]);
+    assert_eq!(
+        references("sample"),
+        ["com.shop.core.Product.Companion#sample"]
+    );
+
     let money = index.symbols_by_fqn("com.shop.core.Money");
     assert_eq!(money.len(), 1);
     assert_eq!(index.symbol(money[0]).unwrap().kind, SymbolKind::Class);

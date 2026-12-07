@@ -240,6 +240,17 @@ impl Index {
         }
     }
 
+    /// What IDEA's Copy Reference gives: the fully qualified name, with `#` before a member
+    /// of a type.
+    #[must_use]
+    pub fn reference_text(&self, id: SymbolId) -> String {
+        let symbol = self.symbol(id).filter(|symbol| !symbol.kind.is_type());
+        match symbol.zip(self.parent(id)) {
+            Some((symbol, parent)) => format!("{}#{}", self.fqn(parent), symbol.name),
+            None => self.fqn(id),
+        }
+    }
+
     #[must_use]
     pub fn symbols_by_fqn(&self, fqn: &str) -> Vec<SymbolId> {
         self.symbols_named(simple_name(fqn))

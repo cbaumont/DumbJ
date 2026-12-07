@@ -62,6 +62,7 @@ mod git_log;
 mod head_index;
 mod hierarchy;
 mod library;
+mod locate;
 mod menu;
 mod navigation;
 mod overview;
@@ -989,6 +990,9 @@ impl Workspace {
             Action::GitBranches => self.open_branch_popup(window, cx),
             _ if action.is_pull_request_action() => self.pull_action(action, window, cx),
             Action::Annotate | Action::ShowAnnotatedCommit => self.annotate_action(action, cx),
+            Action::SelectIn | Action::CopyReference | Action::CopyPath => {
+                self.locate_action(action, window, cx);
+            }
             Action::ShowFileHistory | Action::ShowHistoryForSelection => {
                 self.show_file_history(action == Action::ShowHistoryForSelection, window, cx);
             }

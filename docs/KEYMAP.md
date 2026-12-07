@@ -50,6 +50,9 @@ Linux uses the `DumbJ` keymap (IntelliJ's `macOS For All` plus DumbJ's own actio
 | Find in Files… | `search.find-in-files` | `FindInPath` | `Ctrl+Shift+F` | `⇧⌘F` |
 | Recent Files | `navigate.recent-files` | `RecentFiles` | `Ctrl+E` | `⌘E` |
 | Recent Locations | `navigate.recent-locations` | `RecentLocations` | `Ctrl+Shift+E` | `⇧⌘E` |
+| Select in Project View | `navigate.select-in` | `SelectIn` | `Alt+F1` | `⌥F1` |
+| Copy Reference | `edit.copy-reference` | `CopyReference` | `Ctrl+Alt+Shift+C` | `⌥⇧⌘C` |
+| Copy Path | `edit.copy-path` | `CopyPaths` | `Ctrl+Shift+C` | `⇧⌘C` |
 | Toggle Bookmark | `bookmarks.toggle` | `ToggleBookmark` | `F3` | `F3` |
 | Toggle Bookmark with Mnemonic | `bookmarks.toggle-with-mnemonic` | `ToggleBookmarkWithMnemonic` | `Alt+F3` | `⌥F3` |
 | Show Bookmarks | `bookmarks.show` | `ShowBookmarks` | `Ctrl+F3` | `⌘F3` |
@@ -157,4 +160,4 @@ Linux uses the `DumbJ` keymap (IntelliJ's `macOS For All` plus DumbJ's own actio
 
 ## Not implemented yet
 
-Required by BRIEF §6.2: `SelectIn`, `Replace`, `SelectNextOccurrence`, `UnselectPreviousOccurrence`, `SelectAllOccurrences`, `EditorCloneCaretAbove`, `EditorCloneCaretBelow`, `EditorToggleColumnMode`, `CommentByBlockComment`, `MoveStatementUp`, `MoveStatementDown`, `JumpToLastWindow`, `Vcs.QuickListPopupAction`, `RecentChanges`, `CopyReference`.
+Required by BRIEF §6.2: `Replace`, `SelectNextOccurrence`, `UnselectPreviousOccurrence`, `SelectAllOccurrences`, `EditorCloneCaretAbove`, `EditorCloneCaretBelow`, `EditorToggleColumnMode`, `CommentByBlockComment`, `MoveStatementUp`, `MoveStatementDown`, `JumpToLastWindow`, `Vcs.QuickListPopupAction`, `RecentChanges`.

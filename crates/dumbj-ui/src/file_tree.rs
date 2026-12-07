@@ -128,6 +128,43 @@ impl FileTree {
         .detach();
     }
 
+    /// Expands the folders above `path` and selects it.
+    pub(crate) fn reveal(&mut self, path: &Path, cx: &mut Context<Self>) {
+        let Ok(relative) = path.strip_prefix(&self.root) else {
+            return;
+        };
+        let expanded = self.model.expanded_dirs();
+        let mut dir = self.root.clone();
+        let mut dirs = Vec::new();
+        for component in relative.parent().into_iter().flat_map(Path::components) {
+            dir.push(component);
+            if !expanded.contains(&dir) {
+                dirs.push(dir.clone());
+            }
+        }
+        let path = path.to_path_buf();
+        cx.spawn(async move |this, cx| {
+            let listings = cx
+                .background_spawn(async move {
+                    dirs.into_iter()
+                        .filter_map(|dir| Some((read_dir_sorted(&dir).ok()?, dir)))
+                        .collect::<Vec<_>>()
+                })
+                .await;
+            let _ = this.update(cx, |this, cx| {
+                for (children, dir) in listings {
+                    this.model.expand(&dir, children);
+                }
+                if let Some(index) = this.model.position(&path) {
+                    this.selected = Some(index);
+                    this.scroll.scroll_to_item(index, ScrollStrategy::Center);
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
     fn select(&mut self, index: usize, cx: &mut Context<Self>) {
         let last = self.model.rows().len().saturating_sub(1);
         self.selected = (!self.model.rows().is_empty()).then_some(index.min(last));
