@@ -1,5 +1,6 @@
 mod assets;
 mod cancel;
+mod config;
 mod editor;
 mod editor_model;
 mod file_tree;
@@ -14,7 +15,7 @@ mod workspace;
 use std::path::PathBuf;
 
 use dumbj_actions::builtin::{self, BuiltinError, Platform};
-use dumbj_settings::{Theme, ThemeError};
+use dumbj_settings::{Settings, ThemeError, config_dir};
 use thiserror::Error;
 
 #[derive(Debug, Error)]
@@ -32,7 +33,9 @@ pub struct RunOptions {
 }
 
 pub fn run(options: RunOptions) -> Result<(), UiError> {
-    let theme = Theme::catppuccin_mocha()?;
+    let themes = config::Themes::load()?;
+    let config_dir = config_dir();
+    let loaded = config::load(config_dir.as_deref(), Settings::default());
     let platform = Platform::current();
     let bindings = builtin::default_bindings(platform)?;
     tracing::debug!(
@@ -52,7 +55,10 @@ pub fn run(options: RunOptions) -> Result<(), UiError> {
             if let Err(error) = cx.text_system().add_fonts(assets::fonts()) {
                 tracing::error!(%error, "cannot load the bundled fonts");
             }
-            cx.set_global(theme::ActiveTheme(theme));
+            config::install(themes, loaded, cx);
+            if let Some(dir) = config_dir {
+                config::watch(dir, cx);
+            }
             cx.on_window_closed(|cx, _| {
                 if cx.windows().is_empty() {
                     cx.quit();

@@ -10,6 +10,7 @@ use gpui::{
     WindowDecorations, WindowOptions, div, prelude::*, px, size, svg,
 };
 
+use crate::config::Config;
 use crate::editor::{
     ContextMenuRequested, EditingSwitch, EditorView, GutterIconClicked, MousePressed,
 };
@@ -296,6 +297,17 @@ pub(crate) fn open_window(
                     this.on_window_activation(window, cx);
                 },
             ));
+            workspace
+                .subscriptions
+                .push(cx.observe_window_appearance(window, |_, _, cx| {
+                    crate::config::apply_theme(cx);
+                }));
+            workspace.subscriptions.push(cx.observe_global::<Config>(
+                |this: &mut Workspace, cx| {
+                    this.on_config_changed(cx);
+                },
+            ));
+            workspace.on_config_changed(cx);
             workspace
                 .subscriptions
                 .push(cx.on_app_quit(|this: &mut Workspace, cx| {
@@ -755,6 +767,14 @@ impl Workspace {
             self.focus_fallback(window, cx);
             cx.notify();
         }
+    }
+
+    fn on_config_changed(&mut self, cx: &mut Context<Self>) {
+        let problems = &cx.global::<Config>().problems;
+        if !problems.is_empty() {
+            self.status_message = Some(problems.join("; "));
+        }
+        cx.notify();
     }
 
     /// Whether one of the git popups (review range, note, branches) is open.
