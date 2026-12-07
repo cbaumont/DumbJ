@@ -905,6 +905,10 @@ impl Workspace {
             Action::ExportReviewNotes => self.has_review_notes() && !popup_open,
             Action::ActivateFindToolWindow => self.find_window.is_some() && !popup_open,
             Action::ActivateHierarchyToolWindow => self.hierarchy_window.is_some() && !popup_open,
+            Action::ShowAnnotatedCommit => {
+                let annotated = |editor: Entity<EditorView>| editor.read(cx).is_annotated();
+                !popup_open && self.active_editor().is_some_and(annotated)
+            }
             Action::ShowFileHistory | Action::ShowHistoryForSelection | Action::Annotate => {
                 !popup_open
                     && self.repository.is_some()
@@ -984,7 +988,7 @@ impl Workspace {
             Action::ActivateGitToolWindow => self.toggle_git_window(window, cx),
             Action::GitBranches => self.open_branch_popup(window, cx),
             _ if action.is_pull_request_action() => self.pull_action(action, window, cx),
-            Action::Annotate => self.toggle_annotate(cx),
+            Action::Annotate | Action::ShowAnnotatedCommit => self.annotate_action(action, cx),
             Action::ShowFileHistory | Action::ShowHistoryForSelection => {
                 self.show_file_history(action == Action::ShowHistoryForSelection, window, cx);
             }

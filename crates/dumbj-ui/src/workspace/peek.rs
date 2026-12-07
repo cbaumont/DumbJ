@@ -38,6 +38,8 @@ pub(super) struct Peek {
     generation: u64,
     title: String,
     exact: bool,
+    /// Whether the header says how sure the answer is; a commit is neither.
+    graded: bool,
     lines: Vec<PeekLine>,
     top: usize,
     scroll: UniformListScrollHandle,
@@ -297,6 +299,24 @@ impl Workspace {
         .detach();
     }
 
+    /// A popup of plain lines that no later answer replaces.
+    pub(super) fn show_peek_text(
+        &mut self,
+        generation: u64,
+        title: String,
+        lines: Vec<String>,
+        cx: &mut Context<Self>,
+    ) {
+        let lines = lines
+            .into_iter()
+            .map(|text| PeekLine { text, code: false })
+            .collect();
+        self.show_peek(generation, title, lines, true, cx);
+        if let Some(peek) = self.smart.peek.as_mut() {
+            peek.graded = false;
+        }
+    }
+
     fn show_peek(
         &mut self,
         generation: u64,
@@ -320,6 +340,7 @@ impl Workspace {
             generation,
             title,
             exact,
+            graded: true,
             lines,
             top: 0,
             scroll: UniformListScrollHandle::new(),
@@ -395,15 +416,15 @@ impl Workspace {
             .pb(px(6.))
             .text_color(theme::ui(cx, UiRole::TextMuted))
             .child(peek.title.clone())
-            .child(
+            .children(peek.graded.then(|| {
                 div()
                     .px(px(6.))
                     .rounded(px(4.))
                     .bg(theme::ui(cx, UiRole::InputBackground))
                     .text_color(theme::ui(cx, UiRole::Warning))
                     .text_size(px(11.))
-                    .child(if peek.exact { "exact" } else { "best guess" }),
-            );
+                    .child(if peek.exact { "exact" } else { "best guess" })
+            }));
         let popup = popup_box(cx)
             .w(px(820.))
             .flex()

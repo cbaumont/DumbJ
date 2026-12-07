@@ -75,6 +75,9 @@
   <action id="DumbJ.ToggleEditing">
     <keyboard-shortcut first-keystroke="control alt shift P" second-keystroke="E"/>
   </action>
+  <action id="DumbJ.ShowAnnotatedCommit">
+    <keyboard-shortcut first-keystroke="control alt shift P" second-keystroke="I"/>
+  </action>
   <action id="DumbJ.ShowFileHistory">
     <keyboard-shortcut first-keystroke="control alt shift Q"/>
   </action>

@@ -152,6 +152,7 @@ pub enum Action {
     ShowFileHistory,
     ShowHistoryForSelection,
     Annotate,
+    ShowAnnotatedCommit,
     GitBranches,
     ShowMainMenu,
     ShowContextMenu,
@@ -962,6 +963,12 @@ const REGISTRY: &[ActionInfo] = &[
         Action::Annotate,
         "vcs.annotate",
         "Annotate with Git Blame",
+        Scope::Window,
+    ),
+    info(
+        Action::ShowAnnotatedCommit,
+        "vcs.annotated-commit",
+        "Show Commit of Annotated Line",
         Scope::Window,
     ),
     info(

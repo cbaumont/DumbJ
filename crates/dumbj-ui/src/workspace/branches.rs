@@ -77,6 +77,20 @@ fn list_branches(repository: &Repository) -> Vec<Branch> {
         .unwrap_or_default()
 }
 
+fn commit_lines(commit: &dumbj_vcs::Commit) -> Vec<String> {
+    let mut lines = vec![
+        format!("{} <{}>", commit.author, commit.email),
+        format!("{} UTC", format_time(commit.time)),
+        String::new(),
+        commit.subject.clone(),
+    ];
+    if !commit.body.is_empty() {
+        lines.push(String::new());
+        lines.extend(commit.body.lines().map(str::to_owned));
+    }
+    lines
+}
+
 impl Workspace {
     pub(super) fn open_branch_popup(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(repository) = self.repository.clone() else {
@@ -234,11 +248,51 @@ impl Workspace {
         };
         let editor = tab.editor.clone();
         if editor.read(cx).is_annotated() {
-            editor.update(cx, |editor, cx| editor.set_annotations(None, cx));
+            editor.update(cx, |editor, cx| {
+                editor.set_annotations(None, Vec::new(), cx);
+            });
         } else {
             let path = tab.path.clone();
             self.load_annotations(&editor, path, cx);
         }
+    }
+
+    pub(super) fn annotate_action(&mut self, action: Action, cx: &mut Context<Self>) {
+        if action == Action::Annotate {
+            self.toggle_annotate(cx);
+            return;
+        }
+        let commit = self
+            .active_editor()
+            .and_then(|editor| editor.read(cx).annotated_commit_at_caret());
+        let (Some(commit), Some(repository)) = (commit, self.repository.clone()) else {
+            self.status_message = Some("This line is not in a commit yet".to_owned());
+            cx.notify();
+            return;
+        };
+        let generation = self.smart.next_generation();
+        cx.spawn(async move |this, cx| {
+            let found = cx
+                .background_spawn(async move { repository.commit(&commit) })
+                .await;
+            let _ = this.update(cx, |this, cx| match found {
+                Ok(Some(commit)) => {
+                    let short: String = commit.id.chars().take(8).collect();
+                    this.show_peek_text(
+                        generation,
+                        format!("Commit {short}"),
+                        commit_lines(&commit),
+                        cx,
+                    );
+                }
+                Ok(None) => {}
+                Err(error) => {
+                    this.status_message = Some(format!("Cannot read the commit: {error}"));
+                    cx.notify();
+                }
+            });
+        })
+        .detach();
     }
 
     pub(super) fn load_annotations(
@@ -257,15 +311,15 @@ impl Workspace {
                     repository.blame("HEAD", &path, &AtomicBool::new(false))
                 })
                 .await;
-            let labels = match blamed {
+            let (labels, commits): (Vec<String>, Vec<String>) = match blamed {
                 Ok(Some(lines)) => lines
-                    .iter()
+                    .into_iter()
                     .map(|line| {
                         let date: String = format_time(line.time).chars().take(10).collect();
                         let author: String = line.author.chars().take(AUTHOR_CHARS).collect();
-                        format!("{date} {author}")
+                        (format!("{date} {author}"), line.commit)
                     })
-                    .collect(),
+                    .unzip(),
                 Ok(None) => return,
                 Err(error) => {
                     let _ = this.update(cx, |this, cx| {
@@ -276,7 +330,7 @@ impl Workspace {
                 }
             };
             let _ = editor.update(cx, |editor, cx| {
-                editor.set_annotations(Some(Arc::new(labels)), cx);
+                editor.set_annotations(Some(Arc::new(labels)), commits, cx);
             });
         })
         .detach();
