@@ -552,7 +552,7 @@ impl Workspace {
         window.focus(&handle, cx);
     }
 
-    fn toggle_ignore_whitespace(&mut self, left: EntityId, cx: &mut Context<Self>) {
+    pub(super) fn toggle_ignore_whitespace(&mut self, left: EntityId, cx: &mut Context<Self>) {
         let diff = self
             .diff_index(left)
             .and_then(|index| self.tabs.get_mut(index))

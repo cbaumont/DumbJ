@@ -81,6 +81,21 @@
   <action id="DumbJ.ShowChange">
     <keyboard-shortcut first-keystroke="control alt shift P" second-keystroke="H"/>
   </action>
+  <action id="DumbJ.KeepLocalChanges">
+    <keyboard-shortcut first-keystroke="control alt shift P" second-keystroke="K"/>
+  </action>
+  <action id="DumbJ.Diff.ToggleIgnoreWhitespace">
+    <keyboard-shortcut first-keystroke="control alt shift P" second-keystroke="W"/>
+  </action>
+  <action id="DumbJ.Find.ToggleCase">
+    <keyboard-shortcut first-keystroke="alt C"/>
+  </action>
+  <action id="DumbJ.Find.ToggleWords">
+    <keyboard-shortcut first-keystroke="alt W"/>
+  </action>
+  <action id="DumbJ.Find.ToggleRegex">
+    <keyboard-shortcut first-keystroke="alt X"/>
+  </action>
   <action id="DumbJ.ShowFileHistory">
     <keyboard-shortcut first-keystroke="control alt shift Q"/>
   </action>

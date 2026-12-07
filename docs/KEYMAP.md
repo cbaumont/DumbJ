@@ -48,6 +48,9 @@ Linux uses the `DumbJ` keymap (IntelliJ's `macOS For All` plus DumbJ's own actio
 | Call Hierarchy | `navigate.call-hierarchy` | `CallHierarchy` | `Ctrl+Alt+H` | `⌃⌥H` |
 | Hierarchy | `tool-window.hierarchy` | `ActivateHierarchyToolWindow` | — | — |
 | Find in Files… | `search.find-in-files` | `FindInPath` | `Ctrl+Shift+F` | `⇧⌘F` |
+| Find in Files: Match Case | `search.toggle-case` | `DumbJ.Find.ToggleCase` | `Alt+C` | `⌥⌘C` |
+| Find in Files: Words | `search.toggle-words` | `DumbJ.Find.ToggleWords` | `Alt+W` | `⌥⌘W` |
+| Find in Files: Regex | `search.toggle-regex` | `DumbJ.Find.ToggleRegex` | `Alt+X` | `⌥⌘X` |
 | Recent Files | `navigate.recent-files` | `RecentFiles` | `Ctrl+E` | `⌘E` |
 | Recent Locations | `navigate.recent-locations` | `RecentLocations` | `Ctrl+Shift+E` | `⇧⌘E` |
 | Select in Project View | `navigate.select-in` | `SelectIn` | `Alt+F1` | `⌥F1` |
@@ -124,6 +127,7 @@ Linux uses the `DumbJ` keymap (IntelliJ's `macOS For All` plus DumbJ's own actio
 | Next Difference | `diff.next-difference` | `NextDiff` | `F7` | `F7` |
 | Previous Difference | `diff.previous-difference` | `PreviousDiff` | `Shift+F7` | `⇧F7` |
 | Go to Opposite Diff Pane | `diff.focus-opposite-pane` | `Diff.FocusOppositePane` | `Ctrl+Tab` | `⌃⇧Tab` |
+| Ignore Whitespace in Diff | `diff.toggle-ignore-whitespace` | `DumbJ.Diff.ToggleIgnoreWhitespace` | `Ctrl+Alt+Shift+P, W` | `⌃⌥⇧P, W` |
 | Review | `tool-window.review` | `DumbJ.ActivateReviewToolWindow` | `Alt+0` / `Ctrl+Alt+Shift+Y` | `⌘0` / `⌃⌥⇧Y` |
 | Start Review | `review.start` | `DumbJ.Review.Start` | `Ctrl+Alt+Shift+K` | `⌃⌥⇧K` |
 | Toggle File Viewed | `review.toggle-viewed` | `DumbJ.Review.ToggleFileViewed` | `Ctrl+Alt+Shift+U` | `⌃⌥⇧U` |
@@ -149,6 +153,8 @@ Linux uses the `DumbJ` keymap (IntelliJ's `macOS For All` plus DumbJ's own actio
 | Prune Review Refs | `review.prune-refs` | `DumbJ.Review.PruneRefs` | `Ctrl+Alt+Shift+P, Z` | `⌃⌥⇧P, Z` |
 | Toggle Smart Mode | `smart.toggle` | `DumbJ.ToggleSmartMode` | `Ctrl+Alt+Shift+P, M` | `⌃⌥⇧P, M` |
 | Toggle Editing | `editor.toggle-editing` | `DumbJ.ToggleEditing`, `ToggleReadOnlyAttribute` | `Ctrl+Alt+Shift+P, E` | `⌃⌥⇧P, E` |
+| Reload from Disk | `editor.reload-from-disk` | `Synchronize` | `Ctrl+Alt+Y` | `⌥⌘Y` |
+| Keep My Edits | `editor.keep-local-changes` | `DumbJ.KeepLocalChanges` | `Ctrl+Alt+Shift+P, K` | `⌃⌥⇧P, K` |
 | Git | `tool-window.git` | `ActivateVersionControlToolWindow` | `Alt+9` | `⌘9` |
 | Show History | `vcs.file-history` | `DumbJ.ShowFileHistory`, `Vcs.ShowTabbedFileHistory` | `Ctrl+Alt+Shift+Q` | `⌃⌥⇧Q` |
 | Show History for Selection | `vcs.selection-history` | `DumbJ.ShowHistoryForSelection`, `Vcs.ShowHistoryForBlock` | `Ctrl+Alt+Shift+Z` | `⌃⌥⇧Z` |

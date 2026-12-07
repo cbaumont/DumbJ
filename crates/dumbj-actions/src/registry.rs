@@ -51,6 +51,9 @@ pub enum Action {
     CallHierarchy,
     ActivateHierarchyToolWindow,
     FindInPath,
+    FindToggleCase,
+    FindToggleWords,
+    FindToggleRegex,
     RecentFiles,
     RecentLocations,
     SelectIn,
@@ -127,6 +130,7 @@ pub enum Action {
     NextDiff,
     PreviousDiff,
     FocusOppositeDiffPane,
+    DiffToggleIgnoreWhitespace,
     ActivateReviewToolWindow,
     StartReview,
     ToggleFileViewed,
@@ -152,6 +156,8 @@ pub enum Action {
     PruneReviewRefs,
     ToggleSmartMode,
     ToggleEditing,
+    ReloadFromDisk,
+    KeepLocalChanges,
     ActivateGitToolWindow,
     ShowFileHistory,
     ShowHistoryForSelection,
@@ -416,6 +422,24 @@ const REGISTRY: &[ActionInfo] = &[
         Action::FindInPath,
         "search.find-in-files",
         "Find in Files…",
+        Scope::Window,
+    ),
+    info(
+        Action::FindToggleCase,
+        "search.toggle-case",
+        "Find in Files: Match Case",
+        Scope::Window,
+    ),
+    info(
+        Action::FindToggleWords,
+        "search.toggle-words",
+        "Find in Files: Words",
+        Scope::Window,
+    ),
+    info(
+        Action::FindToggleRegex,
+        "search.toggle-regex",
+        "Find in Files: Regex",
         Scope::Window,
     ),
     info(
@@ -825,6 +849,12 @@ const REGISTRY: &[ActionInfo] = &[
         Scope::Window,
     ),
     info(
+        Action::DiffToggleIgnoreWhitespace,
+        "diff.toggle-ignore-whitespace",
+        "Ignore Whitespace in Diff",
+        Scope::Window,
+    ),
+    info(
         Action::ActivateReviewToolWindow,
         "tool-window.review",
         "Review",
@@ -970,6 +1000,18 @@ const REGISTRY: &[ActionInfo] = &[
         Scope::Window,
     ),
     info(
+        Action::ReloadFromDisk,
+        "editor.reload-from-disk",
+        "Reload from Disk",
+        Scope::Window,
+    ),
+    info(
+        Action::KeepLocalChanges,
+        "editor.keep-local-changes",
+        "Keep My Edits",
+        Scope::Window,
+    ),
+    info(
         Action::ActivateGitToolWindow,
         "tool-window.git",
         "Git",
@@ -1043,6 +1085,21 @@ impl Action {
                     | Self::CopyPermalink
                     | Self::PruneReviewRefs
             )
+    }
+
+    /// Actions that stand in for a control of one popup, pane or bar, and apply only while
+    /// it shows.
+    #[must_use]
+    pub fn is_control_action(self) -> bool {
+        matches!(
+            self,
+            Self::FindToggleCase
+                | Self::FindToggleWords
+                | Self::FindToggleRegex
+                | Self::DiffToggleIgnoreWhitespace
+                | Self::ReloadFromDisk
+                | Self::KeepLocalChanges
+        )
     }
 
     #[must_use]

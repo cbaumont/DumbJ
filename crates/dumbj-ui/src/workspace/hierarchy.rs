@@ -395,6 +395,14 @@ impl Workspace {
         self.jump_or_choose(&index, title, &targets, window, cx);
     }
 
+    pub(super) fn open_hierarchy(&mut self, action: Action, cx: &mut Context<Self>) {
+        if action == Action::TypeHierarchy {
+            self.type_hierarchy(cx);
+        } else {
+            self.call_hierarchy(cx);
+        }
+    }
+
     pub(super) fn type_hierarchy(&mut self, cx: &mut Context<Self>) {
         self.hierarchy(HierarchyKind::Type, cx);
     }

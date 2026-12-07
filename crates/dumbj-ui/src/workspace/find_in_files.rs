@@ -31,10 +31,10 @@ enum SearchScope {
 }
 
 #[derive(Debug, Clone, Copy, Default)]
-struct Toggles {
-    regex: bool,
-    match_case: bool,
-    whole_word: bool,
+pub(super) struct Toggles {
+    pub(super) regex: bool,
+    pub(super) match_case: bool,
+    pub(super) whole_word: bool,
     scope: SearchScope,
 }
 
@@ -273,7 +273,11 @@ impl Workspace {
         cx.notify();
     }
 
-    fn toggle_find_option(&mut self, change: impl FnOnce(&mut Toggles), cx: &mut Context<Self>) {
+    pub(super) fn toggle_find_option(
+        &mut self,
+        change: impl FnOnce(&mut Toggles),
+        cx: &mut Context<Self>,
+    ) {
         if let Some(open) = self.find_in_files.as_mut() {
             change(&mut open.toggles);
             self.schedule_find_in_files(cx);

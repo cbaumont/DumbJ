@@ -28,6 +28,8 @@ const FILE: Entries = &[
 
 const EDIT: Entries = &[
     Some(Action::ToggleEditing),
+    Some(Action::ReloadFromDisk),
+    Some(Action::KeepLocalChanges),
     None,
     Some(Action::Undo),
     Some(Action::Redo),
@@ -122,6 +124,7 @@ const GIT: Entries = &[
     Some(Action::NextDiff),
     Some(Action::PreviousDiff),
     Some(Action::FocusOppositeDiffPane),
+    Some(Action::DiffToggleIgnoreWhitespace),
 ];
 
 const REVIEW: Entries = &[
@@ -563,6 +566,9 @@ mod tests {
                         | Action::SendComment
                         | Action::SendCommentNow
                         | Action::Unindent
+                        | Action::FindToggleCase
+                        | Action::FindToggleWords
+                        | Action::FindToggleRegex
                 )
             })
             .filter(|action| !in_bar.contains(action))

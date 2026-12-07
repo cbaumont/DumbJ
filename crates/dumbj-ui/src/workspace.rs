@@ -55,6 +55,7 @@ fn package_and_file(package: Option<String>, path: Option<&Path>) -> String {
 mod bookmarks;
 mod branches;
 mod compose;
+mod controls;
 mod diff;
 mod editing;
 mod find_in_files;
@@ -840,8 +841,10 @@ impl Workspace {
             || self.mnemonic_prompt.is_some()
             || self.vcs_popup_open();
         let popup_open = other_popup || self.search.is_some();
+        if let Some(enabled) = self.control_enabled(action, popup_open, cx) {
+            return enabled;
+        }
         match action {
-            _ if self.change_peek_takes(action) => true,
             Action::OpenFolder
             | Action::OpenRecent
             | Action::ShowMainMenu
@@ -984,14 +987,14 @@ impl Workspace {
             Action::QuickDocumentation => self.quick_peek(peek::PeekKind::Documentation, cx),
             Action::QuickDefinition => self.quick_peek(peek::PeekKind::Definition, cx),
             Action::GotoSuperMethod => self.goto_super_method(window, cx),
-            Action::TypeHierarchy => self.type_hierarchy(cx),
-            Action::CallHierarchy => self.call_hierarchy(cx),
+            Action::TypeHierarchy | Action::CallHierarchy => self.open_hierarchy(action, cx),
             Action::ActivateHierarchyToolWindow => self.toggle_hierarchy_window(window, cx),
             Action::ActivateGitToolWindow => self.toggle_git_window(window, cx),
             Action::GitBranches => self.open_branch_popup(window, cx),
             _ if action.is_pull_request_action() => self.pull_action(action, window, cx),
             Action::Annotate | Action::ShowAnnotatedCommit => self.annotate_action(action, cx),
             Action::ShowChange => self.show_change(cx),
+            _ if action.is_control_action() => self.control_action(action, cx),
             Action::SelectIn | Action::CopyReference | Action::CopyPath => {
                 self.locate_action(action, window, cx);
             }
