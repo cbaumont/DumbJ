@@ -142,7 +142,7 @@ impl EditorView {
         self.usages = Arc::default();
         self.usages_at = None;
         let query = std::mem::take(&mut self.search.query);
-        self.set_search_query(&query, cx);
+        self.run_search(&query, false, cx);
         self.start_reparse(cx);
         self.changes_edited(cx);
         self.schedule_idle_save(cx);

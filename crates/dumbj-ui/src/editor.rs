@@ -828,9 +828,14 @@ impl EditorView {
     }
 
     pub(crate) fn set_search_query(&mut self, query: &str, cx: &mut Context<Self>) {
-        if query == self.search.query {
-            return;
+        if query != self.search.query {
+            self.run_search(query, true, cx);
         }
+    }
+
+    /// Finds the matches of `query`; only with `select` does the first match after the
+    /// caret become the selection, so a search rerun by an edit leaves the caret alone.
+    fn run_search(&mut self, query: &str, select: bool, cx: &mut Context<Self>) {
         self.search.cancel.store(true, Ordering::Relaxed);
         let cancel = Arc::new(AtomicBool::new(false));
         self.search = SearchState {
@@ -861,7 +866,9 @@ impl EditorView {
                 }
                 this.search.current = search::next_match(&matches, from);
                 this.search.matches = Arc::new(matches);
-                this.show_current_match();
+                if select {
+                    this.show_current_match();
+                }
                 cx.notify();
             });
         }));
