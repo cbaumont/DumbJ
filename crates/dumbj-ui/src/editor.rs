@@ -985,6 +985,35 @@ impl EditorView {
         cx.emit(ContextMenuRequested(position));
     }
 
+    /// Says whether a click at `x` hit something in the gutter of `offset`'s line.
+    fn gutter_click(&mut self, x: Pixels, offset: ByteOffset, cx: &mut Context<Self>) -> bool {
+        let clicked_line = self.model.buffer().point_at(offset).line;
+        let on_fold_marker = self.painted.as_ref().is_some_and(|painted| {
+            x >= painted.gutter_right - GUTTER_PADDING_RIGHT && x < painted.gutter_right
+        });
+        if on_fold_marker && self.model.folds.toggle(clicked_line.get()) {
+            cx.notify();
+            return true;
+        }
+        let in_icon_column = self
+            .painted
+            .as_ref()
+            .is_some_and(|painted| x < painted.bounds.left() + GUTTER_PADDING_LEFT);
+        if in_icon_column {
+            if let Some(icon) = self.gutter_icon_on_line(clicked_line.get()) {
+                cx.emit(GutterIconClicked(icon));
+                return true;
+            }
+            if self.line_action.offered {
+                self.model.move_to(offset, false);
+                cx.notify();
+                cx.emit(LineActionClicked);
+                return true;
+            }
+        }
+        false
+    }
+
     fn on_mouse_down(
         &mut self,
         event: &MouseDownEvent,
@@ -1047,30 +1076,9 @@ impl EditorView {
         let Some(offset) = self.offset_at(event.position) else {
             return;
         };
-        let on_fold_marker = self.painted.as_ref().is_some_and(|painted| {
-            event.position.x >= painted.gutter_right - GUTTER_PADDING_RIGHT
-                && event.position.x < painted.gutter_right
-        });
         let clicked_line = self.model.buffer().point_at(offset).line;
-        if on_fold_marker && self.model.folds.toggle(clicked_line.get()) {
-            cx.notify();
+        if self.gutter_click(event.position.x, offset, cx) {
             return;
-        }
-        let in_icon_column = self
-            .painted
-            .as_ref()
-            .is_some_and(|painted| event.position.x < painted.bounds.left() + GUTTER_PADDING_LEFT);
-        if in_icon_column {
-            if let Some(icon) = self.gutter_icon_on_line(clicked_line.get()) {
-                cx.emit(GutterIconClicked(icon));
-                return;
-            }
-            if self.line_action.offered {
-                self.model.move_to(offset, false);
-                cx.notify();
-                cx.emit(LineActionClicked);
-                return;
-            }
         }
         match event.click_count {
             1 => self.model.move_to(offset, event.modifiers.shift),
