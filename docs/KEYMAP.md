@@ -13,6 +13,7 @@ Linux uses the `DumbJ` keymap (IntelliJ's `macOS For All` plus DumbJ's own actio
 | Select Previous Tab | `tabs.previous` | `PreviousTab` | `Ctrl+Shift+[` | `⇧⌘[` / `⌃Left` |
 | Project Tool Window | `tool-window.project` | `ActivateProjectToolWindow` | `Alt+1` | `⌘1` |
 | Hide All Tool Windows | `tool-window.hide-all` | `HideAllWindows` | `Ctrl+Shift+F12` | `⇧⌘F12` |
+| Hide Active Tool Window | `tool-window.hide-active` | `HideActiveWindow` | `Shift+Esc` | `⇧Esc` |
 | Go to Line:Column… | `editor.goto-line` | `GotoLine` | `Ctrl+L` | `⌘L` |
 | Find… | `editor.find` | `Find` | `Ctrl+F` | `⌘F` |
 | Find Next | `editor.find-next` | `FindNext` | `Ctrl+G` | `⌘G` |

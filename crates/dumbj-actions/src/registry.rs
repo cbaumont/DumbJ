@@ -16,6 +16,7 @@ pub enum Action {
     PreviousTab,
     ActivateProjectToolWindow,
     HideAllToolWindows,
+    HideActiveToolWindow,
     GotoLine,
     Find,
     FindNext,
@@ -222,6 +223,12 @@ const REGISTRY: &[ActionInfo] = &[
         Action::HideAllToolWindows,
         "tool-window.hide-all",
         "Hide All Tool Windows",
+        Scope::Window,
+    ),
+    info(
+        Action::HideActiveToolWindow,
+        "tool-window.hide-active",
+        "Hide Active Tool Window",
         Scope::Window,
     ),
     info(
@@ -1099,6 +1106,7 @@ impl Action {
                 | Self::DiffToggleIgnoreWhitespace
                 | Self::ReloadFromDisk
                 | Self::KeepLocalChanges
+                | Self::HideActiveToolWindow
         )
     }
 

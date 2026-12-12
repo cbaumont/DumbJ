@@ -8,13 +8,14 @@ use dumbj_index::{Certainty, Index, Usage, find_usages};
 use dumbj_settings::UiRole;
 use gpui::{
     Context, IntoElement, MouseButton, ScrollStrategy, UniformListScrollHandle, Window, div,
-    prelude::*, px, uniform_list,
+    prelude::*, px, svg, uniform_list,
 };
 
 use super::navigation::{Chooser, ChooserItem, Location};
 use super::{ToolWindowState, Workspace};
 use super::{file_name, plural};
 use crate::theme;
+use crate::tooltip::Tooltip;
 
 const ROW_HEIGHT: f32 = 22.;
 pub(super) const FIND_WINDOW_HEIGHT: f32 = 240.;
@@ -416,6 +417,33 @@ impl Workspace {
             .child(content)
     }
 
+    /// The × that hides the Find tool window; its tooltip gives the shortcut.
+    fn hide_button(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        div()
+            .id("find-window-hide")
+            .p(px(3.))
+            .rounded(px(4.))
+            .hover(|style| style.bg(theme::ui(cx, UiRole::Selected)))
+            .tooltip(Tooltip::view(
+                "Hide",
+                self.shortcut(Action::HideActiveToolWindow),
+            ))
+            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+            .on_click(cx.listener(|this, _, window, cx| {
+                if let Some(find) = this.find_window.as_mut() {
+                    find.state = ToolWindowState::Hidden;
+                }
+                this.focus_fallback(window, cx);
+                cx.notify();
+            }))
+            .child(
+                svg()
+                    .path("icons/x.svg")
+                    .size(px(12.))
+                    .text_color(theme::ui(cx, UiRole::TextFaint)),
+            )
+    }
+
     pub(super) fn render_find_window(
         &self,
         find: &FindWindow,
@@ -452,16 +480,23 @@ impl Workspace {
             .child(format!("Find: {}", find.title))
             .child(
                 div()
-                    .text_size(px(11.))
-                    .text_color(theme::ui(
-                        cx,
-                        if find.exact {
-                            UiRole::Success
-                        } else {
-                            UiRole::Warning
-                        },
-                    ))
-                    .child(if find.exact { "exact" } else { "best guess" }),
+                    .flex()
+                    .items_center()
+                    .gap(px(8.))
+                    .child(
+                        div()
+                            .text_size(px(11.))
+                            .text_color(theme::ui(
+                                cx,
+                                if find.exact {
+                                    UiRole::Success
+                                } else {
+                                    UiRole::Warning
+                                },
+                            ))
+                            .child(if find.exact { "exact" } else { "best guess" }),
+                    )
+                    .child(self.hide_button(cx)),
             );
         div()
             .track_focus(&self.find_window_focus)

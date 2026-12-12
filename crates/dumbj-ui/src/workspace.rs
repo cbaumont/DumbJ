@@ -841,7 +841,7 @@ impl Workspace {
             || self.mnemonic_prompt.is_some()
             || self.vcs_popup_open();
         let popup_open = other_popup || self.search.is_some();
-        if let Some(enabled) = self.control_enabled(action, popup_open, cx) {
+        if let Some(enabled) = self.control_enabled(action, popup_open, window, cx) {
             return enabled;
         }
         match action {
@@ -994,7 +994,7 @@ impl Workspace {
             _ if action.is_pull_request_action() => self.pull_action(action, window, cx),
             Action::Annotate | Action::ShowAnnotatedCommit => self.annotate_action(action, cx),
             Action::ShowChange => self.show_change(cx),
-            _ if action.is_control_action() => self.control_action(action, cx),
+            _ if action.is_control_action() => self.control_action(action, window, cx),
             Action::SelectIn | Action::CopyReference | Action::CopyPath => {
                 self.locate_action(action, window, cx);
             }

@@ -1,7 +1,7 @@
 use dumbj_actions::Action;
-use gpui::{App, Context};
+use gpui::{App, Context, Window};
 
-use super::Workspace;
+use super::{FocusArea, ToolWindowState, Workspace};
 use crate::editor::EditorView;
 
 impl Workspace {
@@ -11,6 +11,7 @@ impl Workspace {
         &self,
         action: Action,
         popup_open: bool,
+        window: &Window,
         cx: &App,
     ) -> Option<bool> {
         if self.change_peek_takes(action) {
@@ -26,12 +27,44 @@ impl Workspace {
             }
             Action::DiffToggleIgnoreWhitespace => self.active_diff().is_some() && !popup_open,
             Action::ReloadFromDisk | Action::KeepLocalChanges => !popup_open && conflict(),
+            Action::HideActiveToolWindow => {
+                !popup_open
+                    && matches!(
+                        self.focus_area(window, cx),
+                        FocusArea::FindWindow
+                            | FocusArea::HierarchyWindow
+                            | FocusArea::Git
+                            | FocusArea::Tree
+                    )
+            }
             _ => return None,
         })
     }
 
-    pub(super) fn control_action(&mut self, action: Action, cx: &mut Context<Self>) {
+    /// Hides the tool window that has the focus and gives the focus back to the editor.
+    fn hide_active_tool_window(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let state = match self.focus_area(window, cx) {
+            FocusArea::FindWindow => self.find_window.as_mut().map(|w| &mut w.state),
+            FocusArea::HierarchyWindow => self.hierarchy_window.as_mut().map(|w| &mut w.state),
+            FocusArea::Git => self.git_window.as_mut().map(|w| &mut w.state),
+            FocusArea::Tree => Some(&mut self.project_window),
+            _ => None,
+        };
+        if let Some(state) = state {
+            *state = ToolWindowState::Hidden;
+            self.focus_fallback(window, cx);
+            cx.notify();
+        }
+    }
+
+    pub(super) fn control_action(
+        &mut self,
+        action: Action,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         match action {
+            Action::HideActiveToolWindow => self.hide_active_tool_window(window, cx),
             Action::FindToggleCase => self.toggle_find_option(|t| t.match_case = !t.match_case, cx),
             Action::FindToggleWords => {
                 self.toggle_find_option(|t| t.whole_word = !t.whole_word, cx);
