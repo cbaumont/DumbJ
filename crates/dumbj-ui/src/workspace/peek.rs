@@ -47,6 +47,17 @@ pub(super) struct Peek {
     scroll: UniformListScrollHandle,
 }
 
+fn shown_top(scroll: &UniformListScrollHandle) -> usize {
+    let offset = -scroll.0.borrow().base_handle.offset().y;
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "a small non-negative row count"
+    )]
+    let top = (offset / px(ROW_HEIGHT)).round().max(0.) as usize;
+    top
+}
+
 fn code(lines: Vec<String>) -> Vec<PeekLine> {
     lines
         .into_iter()
@@ -411,6 +422,8 @@ impl Workspace {
             return;
         };
         let last = peek.lines.len().saturating_sub(VISIBLE_ROWS);
+        // The wheel scrolls the list without telling us, so start from where it shows.
+        peek.top = shown_top(&peek.scroll).min(last);
         let change = peek.change;
         match action {
             Action::NextChange | Action::PreviousChange | Action::RollbackChangedLines
@@ -432,7 +445,8 @@ impl Workspace {
             _ => {}
         }
         if let Some(peek) = self.smart.peek.as_ref() {
-            peek.scroll.scroll_to_item(peek.top, ScrollStrategy::Top);
+            peek.scroll
+                .scroll_to_item_strict(peek.top, ScrollStrategy::Top);
         }
         cx.notify();
     }
