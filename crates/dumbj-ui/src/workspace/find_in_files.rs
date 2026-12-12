@@ -38,6 +38,14 @@ pub(super) struct Toggles {
     scope: SearchScope,
 }
 
+/// One Find in Files search: what was asked, and where.
+#[derive(Debug, Clone)]
+struct FindRun {
+    root: PathBuf,
+    scope: PathBuf,
+    options: SearchOptions,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Status {
     Idle,
@@ -173,19 +181,33 @@ impl Workspace {
             file_mask: self.find_mask.read(cx).text().to_owned(),
         };
         open.status = Status::Searching;
-        let cancel = cancel.clone();
-        let label = if scope == root {
+        let run = FindRun {
+            root,
+            scope,
+            options,
+        };
+        Self::start_find_run(run, cancel.clone(), cx);
+    }
+
+    fn start_find_run(run: FindRun, cancel: Arc<AtomicBool>, cx: &mut Context<Self>) {
+        let label = if run.scope == run.root {
             "project".to_owned()
         } else {
-            file_name(&scope)
+            file_name(&run.scope)
         };
         cx.notify();
         cx.spawn(async move |this, cx| {
-            let (flag, query) = (cancel.clone(), options.query.clone());
-            let search_root = root.clone();
+            let flag = cancel.clone();
+            let searched = run.clone();
             let outcome = cx
                 .background_spawn(async move {
-                    find_in_files(&search_root, &scope, &options, MAX_MATCHES, &flag)
+                    find_in_files(
+                        &searched.root,
+                        &searched.scope,
+                        &searched.options,
+                        MAX_MATCHES,
+                        &flag,
+                    )
                 })
                 .await;
             let _ = this.update(cx, |this, cx| {
@@ -195,6 +217,7 @@ impl Workspace {
                 let Some(open) = this.find_in_files.as_mut() else {
                     return;
                 };
+                let query = &run.options.query;
                 match outcome {
                     Ok(outcome) => {
                         let summary = summary(&outcome);
@@ -205,7 +228,7 @@ impl Workspace {
                         };
                         this.find_window = Some(FindWindow::new(
                             format!("“{query}” in {label}: {summary}"),
-                            find_rows(&root, &outcome),
+                            find_rows(&run.root, &outcome),
                             true,
                         ));
                     }
