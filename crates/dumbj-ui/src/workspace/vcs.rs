@@ -4,7 +4,7 @@ use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 
 use dumbj_vcs::{FileStatus, Repository};
-use gpui::{AppContext, Context, Entity};
+use gpui::{App, AppContext, Context, Entity};
 
 use super::state::is_project_file;
 use super::{Head, Workspace};
@@ -92,5 +92,23 @@ impl Workspace {
             let _ = editor.update(cx, |editor, cx| editor.set_base_text(base, cx));
         })
         .detach();
+    }
+
+    /// The git status a tab's title shows. A tracked file follows its change markers, so
+    /// the colour changes with each edit instead of waiting for the save and the next
+    /// `git status`.
+    pub(super) fn tab_status(&self, tab: &super::Tab, cx: &App) -> Option<FileStatus> {
+        if !tab.shows_working_file() {
+            return None;
+        }
+        let listed = self
+            .project
+            .as_ref()
+            .and_then(|project| project.tree.read(cx).status(&tab.path));
+        match tab.editor.read(cx).differs_from_head() {
+            Some(true) => Some(listed.unwrap_or(FileStatus::Modified)),
+            Some(false) => None,
+            None => listed,
+        }
     }
 }

@@ -157,6 +157,13 @@ impl EditorView {
     }
 
     /// The line of the HEAD text that `line` is, unless it was added or modified since.
+    /// Whether the text differs from HEAD; `None` when there is no HEAD text to compare
+    /// with (untracked, or not loaded yet).
+    pub(crate) fn differs_from_head(&self) -> Option<bool> {
+        self.changes.base.as_ref()?;
+        Some(!self.changes.hunks.is_empty())
+    }
+
     pub(super) fn hunks(&self) -> &Arc<Vec<Hunk>> {
         &self.changes.hunks
     }

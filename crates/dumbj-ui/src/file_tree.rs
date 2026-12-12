@@ -62,6 +62,10 @@ impl FileTree {
         }
     }
 
+    pub(crate) fn status(&self, path: &Path) -> Option<FileStatus> {
+        self.statuses.get(path).copied()
+    }
+
     pub(crate) fn focus_handle(&self) -> &FocusHandle {
         &self.focus
     }

@@ -1507,10 +1507,10 @@ impl Workspace {
                     .size(px(12.))
                     .text_color(theme::ui(cx, UiRole::TextFaint)),
             );
-        let text_role = if active {
-            UiRole::Text
-        } else {
-            UiRole::TextMuted
+        let text_role = match self.tab_status(tab, cx) {
+            Some(status) => crate::file_tree::status_role(status),
+            None if active => UiRole::Text,
+            None => UiRole::TextMuted,
         };
         div()
             .id(("tab", index))
@@ -1546,7 +1546,7 @@ impl Workspace {
                     div()
                         .size(px(6.))
                         .rounded_full()
-                        .bg(theme::ui(cx, UiRole::Info)),
+                        .bg(theme::ui(cx, UiRole::TextMuted)),
                 )
             })
             .child(close)
