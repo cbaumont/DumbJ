@@ -7,8 +7,8 @@ use dumbj_settings::UiRole;
 use dumbj_syntax::ReferenceRole;
 use dumbj_text::{Buffer, ByteOffset};
 use gpui::{
-    AppContext, Context, IntoElement, ScrollStrategy, UniformListScrollHandle, Window, div,
-    prelude::*, px, uniform_list,
+    AppContext, Context, IntoElement, ListHorizontalSizingBehavior, Pixels, ScrollStrategy,
+    UniformListScrollHandle, Window, div, prelude::*, px, uniform_list,
 };
 
 use super::Workspace;
@@ -19,6 +19,8 @@ use crate::theme;
 
 const ROW_HEIGHT: f32 = 20.;
 const VISIBLE_ROWS: usize = 22;
+/// How far Left and Right move a popup's text sideways.
+const SIDE_STEP: Pixels = px(64.);
 /// Enough for a large class; a longer definition ends in an ellipsis.
 const MAX_DEFINITION_LINES: usize = 2000;
 const GIVE_UP_AFTER: Duration = Duration::from_secs(10);
@@ -443,6 +445,17 @@ impl Workspace {
             Action::MoveDown => peek.top = (peek.top + 1).min(last),
             Action::MovePageUp => peek.top = peek.top.saturating_sub(VISIBLE_ROWS),
             Action::MovePageDown => peek.top = (peek.top + VISIBLE_ROWS).min(last),
+            Action::MoveLeft | Action::MoveRight => {
+                let base = &peek.scroll.0.borrow().base_handle;
+                let (offset, max) = (base.offset(), base.max_offset());
+                let step = if action == Action::MoveLeft {
+                    SIDE_STEP
+                } else {
+                    -SIDE_STEP
+                };
+                let x = (offset.x + step).clamp(-max.x, px(0.));
+                base.set_offset(gpui::point(x, offset.y));
+            }
             Action::MoveTextStart => peek.top = 0,
             Action::MoveTextEnd => peek.top = last,
             Action::Escape | Action::Enter => {
@@ -462,6 +475,8 @@ impl Workspace {
     pub(super) fn render_peek(peek: &Peek, cx: &mut Context<Self>) -> impl IntoElement {
         let count = peek.lines.len();
         let height = list_height(ROW_HEIGHT, count, VISIBLE_ROWS);
+        // The list is as wide as the row it measures, so it measures the longest.
+        let widest = (0..count).max_by_key(|&index| peek.lines[index].text.chars().count());
         let rows = uniform_list(
             "peek-rows",
             count,
@@ -487,6 +502,8 @@ impl Workspace {
             }),
         )
         .track_scroll(&peek.scroll)
+        .with_horizontal_sizing_behavior(ListHorizontalSizingBehavior::Unconstrained)
+        .with_width_from_item(widest)
         .h(height);
         let header = div()
             .flex()
