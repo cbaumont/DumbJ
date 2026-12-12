@@ -19,7 +19,8 @@ use crate::theme;
 
 const ROW_HEIGHT: f32 = 20.;
 const VISIBLE_ROWS: usize = 22;
-const MAX_DEFINITION_LINES: usize = 60;
+/// Enough for a large class; a longer definition ends in an ellipsis.
+const MAX_DEFINITION_LINES: usize = 2000;
 const GIVE_UP_AFTER: Duration = Duration::from_secs(10);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -69,6 +70,7 @@ fn definition_lines(buffer: &Buffer, line: usize) -> Vec<String> {
     let mut lines = Vec::new();
     let mut depth = 0_i32;
     let mut opened = false;
+    let mut ended = false;
     for index in line..buffer.line_count().min(line + MAX_DEFINITION_LINES) {
         let text = buffer.line(dumbj_text::LineIndex(index));
         let text = text.trim_end();
@@ -85,19 +87,25 @@ fn definition_lines(buffer: &Buffer, line: usize) -> Vec<String> {
         lines.push(text.to_owned());
         let statement_ended = !opened && (text.ends_with(';') || text.is_empty());
         if depth <= 0 && (opened || statement_ended || index > line) {
+            ended = true;
             break;
         }
     }
+    let cut = !ended && line + MAX_DEFINITION_LINES < buffer.line_count();
     let indent = lines
         .iter()
         .filter(|text| !text.trim().is_empty())
         .map(|text| text.len() - text.trim_start().len())
         .min()
         .unwrap_or(0);
-    lines
+    let mut lines: Vec<String> = lines
         .into_iter()
         .map(|text| text.get(indent..).unwrap_or("").to_owned())
-        .collect()
+        .collect();
+    if cut {
+        lines.push("…".to_owned());
+    }
+    lines
 }
 
 fn doc_lines(buffer: &Buffer, line: usize) -> Vec<String> {
@@ -532,6 +540,17 @@ mod tests {
         );
         assert_eq!(lines.last().map(String::as_str), Some("}"));
         assert_eq!(lines.len(), 7);
+    }
+
+    #[test]
+    fn a_long_definition_is_shown_whole_up_to_the_cap() {
+        let body = "    int x;\n".repeat(MAX_DEFINITION_LINES + 10);
+        let long = format!("class A {{\n{body}}}\n");
+        let lines = definition_lines(&Buffer::new(&long), 0);
+        assert_eq!(lines.len(), MAX_DEFINITION_LINES + 1);
+        assert_eq!(lines.last().map(String::as_str), Some("…"));
+        let fits = format!("class A {{\n{}}}\n", "    int x;\n".repeat(100));
+        assert_eq!(definition_lines(&Buffer::new(&fits), 0).len(), 102);
     }
 
     #[test]
