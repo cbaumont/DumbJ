@@ -40,6 +40,9 @@ pub(super) struct FindWindow {
     scroll: UniformListScrollHandle,
     exact: bool,
     pub(super) state: ToolWindowState,
+    /// The Find in Files search these results came from, rerun when files change.
+    pub(super) find_run: Option<super::find_in_files::FindRun>,
+    pub(super) rerun: crate::cancel::CancelFlag,
 }
 
 impl FindWindow {
@@ -55,7 +58,17 @@ impl FindWindow {
             scroll: UniformListScrollHandle::new(),
             exact,
             state: ToolWindowState::Visible,
+            find_run: None,
+            rerun: crate::cancel::CancelFlag::default(),
         }
+    }
+
+    /// New results for the same search, keeping the selection's place and the window's
+    /// state.
+    pub(super) fn replace_rows(&mut self, title: String, rows: Vec<FindRow>) {
+        self.title = title;
+        self.selected = self.selected.min(rows.len().saturating_sub(1));
+        self.rows = rows;
     }
 
     pub(super) fn step_selection(&mut self, delta: isize) {

@@ -69,6 +69,9 @@ impl Workspace {
                 let Some(root) = this.project.as_ref().map(|project| project.root.clone()) else {
                     return;
                 };
+                if whole_project || !saved.is_empty() {
+                    this.refresh_find_results(cx);
+                }
                 if whole_project || this.index.is_none() {
                     this.run_indexer(root, IndexJob::Project, cx);
                 } else if !saved.is_empty() {

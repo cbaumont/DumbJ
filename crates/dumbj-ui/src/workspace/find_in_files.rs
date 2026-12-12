@@ -39,8 +39,8 @@ pub(super) struct Toggles {
 }
 
 /// One Find in Files search: what was asked, and where.
-#[derive(Debug, Clone)]
-struct FindRun {
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) struct FindRun {
     root: PathBuf,
     scope: PathBuf,
     options: SearchOptions,
@@ -186,10 +186,36 @@ impl Workspace {
             scope,
             options,
         };
-        Self::start_find_run(run, cancel.clone(), cx);
+        Self::start_find_run(run, cancel.clone(), false, cx);
     }
 
-    fn start_find_run(run: FindRun, cancel: Arc<AtomicBool>, cx: &mut Context<Self>) {
+    /// Searches files again after they changed: the open popup reruns its query, and
+    /// results of an earlier search in the Find tool window are replaced in place.
+    pub(super) fn refresh_find_results(&mut self, cx: &mut Context<Self>) {
+        if let Some(open) = self.find_in_files.as_ref() {
+            if open.status != Status::Idle {
+                self.schedule_find_in_files(cx);
+            }
+            return;
+        }
+        let Some(find) = self.find_window.as_mut() else {
+            return;
+        };
+        let Some(run) = find.find_run.clone() else {
+            return;
+        };
+        let cancel = find.rerun.renew();
+        Self::start_find_run(run, cancel, true, cx);
+    }
+
+    /// With `refresh` the results replace those of the same search in the Find tool
+    /// window, if it still shows them, instead of opening it.
+    fn start_find_run(
+        run: FindRun,
+        cancel: Arc<AtomicBool>,
+        refresh: bool,
+        cx: &mut Context<Self>,
+    ) {
         let label = if run.scope == run.root {
             "project".to_owned()
         } else {
@@ -214,26 +240,39 @@ impl Workspace {
                 if cancel.load(Ordering::Relaxed) {
                     return;
                 }
-                let Some(open) = this.find_in_files.as_mut() else {
-                    return;
-                };
                 let query = &run.options.query;
                 match outcome {
                     Ok(outcome) => {
                         let summary = summary(&outcome);
-                        open.status = if outcome.capped {
-                            Status::Capped(summary.clone())
-                        } else {
-                            Status::Done(summary.clone())
-                        };
-                        this.find_window = Some(FindWindow::new(
-                            format!("“{query}” in {label}: {summary}"),
-                            find_rows(&run.root, &outcome),
-                            true,
-                        ));
+                        if let Some(open) = this.find_in_files.as_mut() {
+                            open.status = if outcome.capped {
+                                Status::Capped(summary.clone())
+                            } else {
+                                Status::Done(summary.clone())
+                            };
+                        }
+                        let title = format!("“{query}” in {label}: {summary}");
+                        let rows = find_rows(&run.root, &outcome);
+                        let shown = this
+                            .find_window
+                            .as_mut()
+                            .filter(|find| find.find_run.as_ref() == Some(&run));
+                        match shown {
+                            Some(find) if refresh => find.replace_rows(title, rows),
+                            _ if refresh => {}
+                            _ => {
+                                let mut find = FindWindow::new(title, rows, true);
+                                find.find_run = Some(run);
+                                this.find_window = Some(find);
+                            }
+                        }
                     }
                     Err(SearchError::Cancelled) => {}
-                    Err(error) => open.status = Status::Failed(error.to_string()),
+                    Err(error) => {
+                        if let Some(open) = this.find_in_files.as_mut() {
+                            open.status = Status::Failed(error.to_string());
+                        }
+                    }
                 }
                 cx.notify();
             });
