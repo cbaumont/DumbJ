@@ -54,6 +54,8 @@ const LINE_HEIGHT: Pixels = px(20.);
 const GUTTER_PADDING_LEFT: Pixels = px(18.);
 const MAX_STICKY_LINES: usize = 5;
 const GUTTER_PADDING_RIGHT: Pixels = px(14.);
+/// How far left of the gutter's edge a click still hits a change mark.
+const CHANGE_MARK_HIT: Pixels = px(6.);
 const TEXT_PADDING_LEFT: Pixels = px(4.);
 const SCROLLBAR_WIDTH: Pixels = px(10.);
 const SCROLLBAR_MIN_THUMB: Pixels = px(28.);
@@ -985,9 +987,19 @@ impl EditorView {
         cx.emit(ContextMenuRequested(position));
     }
 
-    /// Says whether a click at `x` hit something in the gutter of `offset`'s line.
+    /// Says whether a click at `x` hit something in the gutter of `offset`'s line; a change
+    /// mark wins over a fold marker beside it.
     fn gutter_click(&mut self, x: Pixels, offset: ByteOffset, cx: &mut Context<Self>) -> bool {
         let clicked_line = self.model.buffer().point_at(offset).line;
+        let on_change_mark = self.painted.as_ref().is_some_and(|painted| {
+            x >= painted.gutter_right - CHANGE_MARK_HIT && x < painted.gutter_right
+        }) && self.change_mark(clicked_line.get()).is_some();
+        if on_change_mark {
+            self.model.move_to(offset, false);
+            cx.notify();
+            cx.emit(EditorEvent::ChangeMarkClicked);
+            return true;
+        }
         let on_fold_marker = self.painted.as_ref().is_some_and(|painted| {
             x >= painted.gutter_right - GUTTER_PADDING_RIGHT && x < painted.gutter_right
         });

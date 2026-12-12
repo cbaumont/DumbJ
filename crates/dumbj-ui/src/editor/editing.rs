@@ -30,6 +30,8 @@ pub(crate) enum EditorEvent {
     Synced,
     /// An edit was refused because editing is off.
     EditingOff,
+    /// The change mark in the gutter was clicked; the caret is on its line.
+    ChangeMarkClicked,
 }
 
 fn utf16_len(text: &str) -> usize {
