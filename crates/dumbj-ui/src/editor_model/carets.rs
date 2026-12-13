@@ -7,7 +7,7 @@ use super::{EditorModel, Motion, shifted};
 pub(crate) struct Cursor {
     pub(crate) anchor: ByteOffset,
     pub(crate) caret: ByteOffset,
-    goal: Option<usize>,
+    pub(super) goal: Option<usize>,
 }
 
 impl Cursor {
@@ -114,7 +114,7 @@ impl EditorModel {
         all
     }
 
-    fn set_cursors(&mut self, cursors: Vec<(Cursor, bool)>) {
+    pub(super) fn set_cursors(&mut self, cursors: Vec<(Cursor, bool)>) {
         let clamp = |offset| self.buffer.clamp(offset);
         let cursors = cursors
             .into_iter()
@@ -249,6 +249,9 @@ impl EditorModel {
 
     /// Moves every caret.
     pub(crate) fn apply_motion(&mut self, motion: Motion, extend: bool) {
+        if extend && self.column_mode && self.extend_block(motion) {
+            return;
+        }
         if self.others.is_empty() {
             self.apply_motion_one(motion, extend);
             return;

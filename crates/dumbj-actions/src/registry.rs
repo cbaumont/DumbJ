@@ -134,6 +134,7 @@ pub enum Action {
     CloneCaretAbove,
     CloneCaretBelow,
     AddOrRemoveCaret,
+    ToggleColumnMode,
     NextChange,
     PreviousChange,
     RollbackChangedLines,
@@ -877,6 +878,12 @@ const REGISTRY: &[ActionInfo] = &[
         Action::AddOrRemoveCaret,
         "edit.add-or-remove-caret",
         "Add or Remove Caret",
+        Scope::Editor,
+    ),
+    info(
+        Action::ToggleColumnMode,
+        "edit.toggle-column-mode",
+        "Column Selection Mode",
         Scope::Editor,
     ),
     info(

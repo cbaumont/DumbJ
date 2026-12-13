@@ -47,6 +47,7 @@ const EDIT: Entries = &[
     Some(Action::SelectAllOccurrences),
     Some(Action::CloneCaretAbove),
     Some(Action::CloneCaretBelow),
+    Some(Action::ToggleColumnMode),
     None,
     Some(Action::Find),
     Some(Action::FindNext),

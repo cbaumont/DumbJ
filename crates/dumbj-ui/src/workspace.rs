@@ -1776,6 +1776,9 @@ impl Workspace {
         right.extend(self.head.branch.clone());
         if let Some(editor) = self.active_editor() {
             let editor = editor.read(cx);
+            if editor.column_mode() {
+                right.push("Column".to_owned());
+            }
             let (line, column) = editor.caret_line_column();
             right.push(format!("{line}:{column}"));
             right.extend(editor.file_format().into_iter().flatten());

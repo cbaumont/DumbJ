@@ -7,6 +7,7 @@ use dumbj_text::{
 };
 
 mod carets;
+mod columns;
 
 pub(crate) use carets::Cursor;
 
@@ -37,6 +38,8 @@ pub(crate) struct EditorModel {
     /// Whether the occurrence selection started from the caret's word, so that further
     /// occurrences are whole words only, as in IDEA. Any other selection clears it.
     word_occurrences: bool,
+    column_mode: bool,
+    block: Option<columns::Block>,
     extended: Vec<(ByteRange, ByteRange)>,
     pub(crate) folds: Folds,
     history: History,

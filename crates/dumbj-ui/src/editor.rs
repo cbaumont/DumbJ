@@ -565,6 +565,10 @@ impl EditorView {
     }
 
     /// The line ending, encoding and indent shown in the status bar, once loaded.
+    pub(crate) fn column_mode(&self) -> bool {
+        self.model.column_mode()
+    }
+
     pub(crate) fn file_format(&self) -> Option<[String; 3]> {
         let format = self.model.format();
         let ending = match format.line_ending {
@@ -721,6 +725,10 @@ impl EditorView {
             Action::SelectAllOccurrences => self.model.select_all_occurrences(),
             Action::CloneCaretAbove => self.model.clone_caret(true),
             Action::CloneCaretBelow => self.model.clone_caret(false),
+            Action::ToggleColumnMode => {
+                self.model.toggle_column_mode();
+                true
+            }
             Action::AddOrRemoveCaret => {
                 let clicked = self.model.caret();
                 let before = std::mem::take(&mut self.cursors_before_click);
