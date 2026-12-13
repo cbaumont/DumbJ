@@ -45,7 +45,7 @@ The stack is **Rust + GPUI, native desktop**, with these components:
 - [~] Open a folder or a git repository as a project; remember recent projects, open tabs, tool-window layout and caret positions per project — CLI path, Open Folder, Open Recent (30 projects); starting without a path reopens the last project; open tabs with their carets, the active tab and the hidden left tool window come back, with recent files, bookmarks, review and drafts; scroll positions and tool-window choice are not saved
 - [~] Editor tabs and splits (vertical/horizontal, drag tabs between splits) — open, close, next/previous; splits come later (§9)
 - [~] Tool windows with stripe buttons — Project, Review, Pull Requests (left stripe, with tooltips; drag the edge to resize, width kept per project); Git, Find and Hierarchy below; no docking choice
-- [~] Status bar: breadcrumb (path → symbol), branch, line:col, encoding, line endings, indent, LSP/indexing status — breadcrumb, branch, line:col, language, dumb/smart
+- [x] Status bar: breadcrumb (path → symbol), branch, line:col, encoding, line endings, indent, LSP/indexing status — also the language, and Column in column selection mode
 - [~] Project tool window, with git status colours — on files; folders are not coloured
 - [x] Find tool window — Find Usages and Find in Files results, grouped by file; Alt+3 once it has results
 - [x] Git tool window — log
@@ -75,13 +75,13 @@ The stack is **Rust + GPUI, native desktop**, with these components:
 - [x] Highlight usages of the symbol at the caret, read and write in different colours
 - [x] Scrollbar marks for errors, search hits, usages, changes and review comments — changes in a strip at the left of the track, the rest as ticks; an error wins a shared spot over a warning, a comment, a search hit and a usage
 - [x] Quick Documentation and Quick Definition from the keyboard (no mouse hover) — see 4.3
-- [~] Editing basics: multi-caret, column selection, Extend/Shrink Selection, comment toggle, move line/statement, duplicate/delete line, undo/redo with grouping, auto-indent, EditorConfig, encodings and line endings; no autocomplete in v1 — typing (IME), undo/redo with typing groups, Enter with auto-indent, Tab/Shift+Tab, cut/paste, duplicate/delete/move line, line comments, Extend/Shrink Selection, line endings kept; no multi-caret, column selection, move statement, block comments, bracket auto-close, EditorConfig or encodings other than UTF-8; navigation in an edited file uses its index entry from the last save
+- [x] Editing basics: multi-caret, column selection, Extend/Shrink Selection, comment toggle, move line/statement, duplicate/delete line, undo/redo with grouping, auto-indent, EditorConfig, encodings and line endings; no autocomplete in v1 — also block comments and closing brackets and quotes; occurrences (Ctrl+G, Ctrl+Shift+G, Ctrl+Alt+Shift+G), Clone Caret, Alt+Shift+Click; Move Line and Move Statement need a single caret; column selection has no virtual space and no mouse drag; `.editorconfig` sets indent, tab width, line endings, charset, trailing whitespace (the caret line is spared) and the final newline; UTF-8 (with or without BOM), UTF-16 with a BOM, ISO-8859-1 and windows-1252 are read and written back as they were, and a save that cannot encode a character is refused; navigation in an edited file uses its index entry from the last save
 - [x] Editing switch — off by default, per project: a Read-only / Editing button at the right of the status bar, Edit ▸ Toggle Editing, Ctrl+Alt+Shift+P, E; a refused keystroke says how to turn it on; turning it off saves unsaved edits
 - [x] Autosave (§2.5) — atomic; on tab switch, focus loss, close, quit and 15 s idle
 - [~] Files changed on disk — reload when unmodified; reload/keep prompt when modified, with Reload from Disk and Keep My Edits as actions; no merge
 - [x] Caret movement, selection, copy, mouse selection
 - [x] Find in file with match count
-- [ ] Replace in file
+- [x] Replace in file — Ctrl+R, Enter replaces the current match, Replace All (Alt+A, ⌘⌥A on macOS) in one undo step
 
 ### 4.3 Navigation (the heart of the product)
 
@@ -285,7 +285,7 @@ One milestone at a time, each ending with a review package (see `CLAUDE.md`).
 1. **M0–M4 — done:** skeleton, dumb navigation for Java and Kotlin, git and local review, GitHub review, smart mode. What works is in §4.
 2. **M5 — Polish and packaging**, in three parts, each with its own review package:
    - **M5a, polish — done, awaiting review:** Find Action, keyboard-only and cancellation gaps, settings file reloaded live, Catppuccin Latte with system dark/light, user keymap file and keymap choice, GNOME clash fixes in the keymap, session restore and recent projects, bracket matching, Annotate commit popup, Select In, scrollbar marks, Copy Reference, change marker popup.
-   - **M5b, editing:** move statement, block comments, bracket auto-close, EditorConfig, Replace in file, non-UTF-8 files, then multi-caret, occurrence selection, Clone Caret and column selection.
+   - **M5b, editing — done, awaiting review:** move statement, block comments, bracket auto-close, EditorConfig, Replace in file, non-UTF-8 files, then multi-caret, occurrence selection, Clone Caret and column selection.
    - **M5c, performance and packaging:** benchmarks against the budgets, fuzzing, RPM for Fedora, and a macOS build that compiles and runs in CI (no polish needed yet).
    - **Dropped:** settings UI, keymap editor, Flatpak, Catppuccin Frappé and Macchiato, GNOME conflict dialog, Structure, Bookmarks and Problems tool windows, navigation bar, whitespace rendering, right margin, rainbow brackets, distraction-free mode, mouse hover popups, Highlight Usages in File, Last Edit Location, Parameter Info, Jump to Source, Git branches pane, unified diff, collapsing unchanged diff regions.
 3. **M6 — Tier 2 languages:** resolvers and LSP presets for the Tier 2 languages (Section 5.3), in an order to be agreed.

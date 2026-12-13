@@ -6,8 +6,8 @@ All crates live in `crates/`. Only `dumbj-ui` depends on GPUI; everything else i
 
 | Crate | Role | Depends on |
 |---|---|---|
-| `dumbj-text` | Rope buffer, typed positions, edits, undo/redo, atomic writes | none |
-| `dumbj-syntax` | tree-sitter parsing and highlighting; Java and Kotlin declarations, references and local scopes | text |
+| `dumbj-text` | Rope buffer, typed positions, edits, nestable undo groups with every caret, atomic writes, text encodings | none |
+| `dumbj-syntax` | tree-sitter parsing and highlighting; Java and Kotlin declarations, references and local scopes; statement moves, comment and bracket pairs | text |
 | `dumbj-index` | Dumb navigation: index snapshot and SQLite cache, project model, Go to Declaration, usages, fuzzy search, hierarchy; `accuracy` example | syntax, text |
 | `dumbj-jars` | Library sources from source jars and the JDK's `src.zip`, read in place | syntax, text |
 | `dumbj-search` | Find in Files | none |
@@ -31,7 +31,7 @@ Inside `dumbj-ui`, logic that needs no GPUI types sits in plain modules (`editor
 - **Settings.** `dumbj-ui`'s `config` module reads `settings.toml` and the user keymaps into a `Config` global at start, and a background task compares their stamps (mtime and length) once a second. A change replaces the global; each `Workspace` observes it and takes the new theme and bindings. Problems are shown in the status bar, and what could be read still applies.
 - **Session.** A workspace writes its open tabs, carets and active tab to the project state when a tab opens, closes or is activated, when the window loses focus and when it closes, and reads them back when the project opens. The list of recent projects is one file beside the project states.
 - **Indexing.** A background walk (honouring `.gitignore`) parses files in parallel, taking unchanged files' facts from the SQLite cache (path, mtime, size), and produces an immutable `Index` snapshot that is replaced whole. A save re-indexes the saved files on top of the last snapshot; regaining focus, checkout and fetch walk again. Navigation is disabled until the first snapshot.
-- **Editing and saving.** Edits go through `EditorModel` and `History`; the syntax tree is shifted at once and reparsed in the background. A save writes atomically and only if the file's stamp on disk is the one last read or written; otherwise the conflict bar asks.
+- **Editing and saving.** Edits go through `EditorModel` and `History`; the syntax tree is shifted at once and reparsed in the background. With several carets an edit runs at each, last to first, in one undo step. A file is decoded on load into the encoding it came in, and `.editorconfig` sets its format; a save applies the trailing-whitespace and final-newline rules as one undo step, encodes back, and writes atomically and only if the file's stamp on disk is the one last read or written; otherwise the conflict bar asks.
 - **Dumb, then exact.** Every navigation action computes the dumb result. With a ready server the exact request runs in the background against a 300 ms timer: an answer in time is shown alone; a later one replaces the dumb result if the caret has not moved. Semantic tokens, inlays and diagnostics carry the buffer version they describe and are shifted by edits until fresh ones arrive.
 - **Reviews.** A review is a git range. Opening a pull request fetches it under `refs/dumbj/pr/<n>/` and reviews `base...head`; the head is indexed from git objects and opens through revision paths (`<workdir>!<commit>/<path>`). Threads are block rows in the editor's display map. A comment is stored as a draft before it is posted and removed when GitHub confirms.
 
@@ -239,3 +239,18 @@ The project state lists the open tabs with their carets, the active tab and whet
 
 ### 2026-12-07: GitHub reads are abandoned, not aborted
 `Client::stopped_by` runs the blocking request on its own thread and returns `Cancelled` to the caller within 25 ms of the flag; the thread ends by itself, at the latest at the 30 s timeout. Only reads use it. Why not abort: blocking `ureq` has no handle to interrupt a request (2026-11-14, no async runtime), and a write that is "cancelled" after it left may still have happened, which is worse than waiting for it.
+
+### 2026-12-13: Several carets live in the model, and each edit runs once per caret
+`EditorModel` keeps the primary caret as before and the others in a list; an edit or motion runs the single-caret code at each caret from last to first, shifting the carets already done, inside one undo group whose step remembers every caret before and after. Line actions run once per line. Carets that meet merge. Move Line and Move Statement are disabled with several carets. Why: every single-caret editing rule (auto-indent, pairs, comments) works with several carets without a second implementation, and undo puts all the carets back.
+
+### 2026-12-13: Column selection is several carets, one per line
+Column mode makes Shift+motions grow a rectangle in character columns and turns it into one cursor per line, clamped to the line end; the carets then edit like any others. No virtual space past line ends, and tabs count as one column. Why: no second selection kind in the model or the painter, and it is how IDEA behaves with virtual space off, its default.
+
+### 2026-12-13: Move Statement trusts the syntax tree only when it is current
+Statement moves use tree-sitter units (declarations, statements, members, with the comments above them) inside a known container, and do nothing while the tree was parsed from an older version of the buffer, or when the statement is the first or last of its block. Files without a tree move lines. Why: the tree lags the text by one background parse, and moving the wrong span is worse than not moving.
+
+### 2026-12-13: A file is saved in the encoding it was read in, or not at all
+Decoding takes a BOM first, then `.editorconfig`'s `charset`, then UTF-8, then windows-1252, which accepts any byte. The save encodes back into the same encoding; a character it cannot hold refuses the save with a status message instead of writing a lossy file. Why: a reading tool must never corrupt a file it did not mean to change, and windows-1252 is the most common non-UTF-8 encoding in old Java sources.
+
+### 2026-12-13: EditorConfig applies on load and at save, sparing the caret line
+Indent style and size, tab width, line endings and charset are read when the file opens; trimming trailing whitespace and adding the final newline happen at save, as one undo step, and skip the caret line as IDEA does. Why: trimming the caret line on autosave would eat the space the user just typed.
