@@ -563,37 +563,50 @@ impl EditorModel {
         if (down && *lines.end() >= last) || (!down && *lines.start() == 0) {
             return Vec::new();
         }
-        let ending = self.format.line_ending.as_str();
-        let content = |from: usize, to: usize| {
-            self.buffer
-                .text(self.buffer.line_start(LineIndex(from))..self.buffer.line_end(LineIndex(to)))
-                .unwrap_or_default()
-        };
-        let block = content(*lines.start(), *lines.end());
-        let (first, last_line, text, moved_by) = if down {
-            let other = content(lines.end() + 1, lines.end() + 1);
-            let by = other.len() + ending.len();
-            (
-                *lines.start(),
-                lines.end() + 1,
-                format!("{other}{ending}{block}"),
-                by.cast_signed(),
-            )
+        if down {
+            let next = lines.end() + 1;
+            self.swap_line_blocks(lines, next..=next)
         } else {
-            let other = content(lines.start() - 1, lines.start() - 1);
-            let by = other.len() + ending.len();
-            (
-                lines.start() - 1,
-                *lines.end(),
-                format!("{block}{ending}{other}"),
-                -by.cast_signed(),
-            )
+            let previous = lines.start() - 1;
+            self.swap_line_blocks(previous..=previous, lines)
+        }
+    }
+
+    /// Swaps two blocks of whole lines, `first` above `second`, keeping the lines between
+    /// them in place. Carets inside either block move with its text.
+    pub(crate) fn swap_line_blocks(
+        &mut self,
+        first: std::ops::RangeInclusive<usize>,
+        second: std::ops::RangeInclusive<usize>,
+    ) -> Vec<Edit> {
+        let buffer = &self.buffer;
+        let first_range =
+            buffer.line_start(LineIndex(*first.start()))..buffer.line_end(LineIndex(*first.end()));
+        let second_range = buffer.line_start(LineIndex(*second.start()))
+            ..buffer.line_end(LineIndex(*second.end()));
+        if first_range.end > second_range.start {
+            return Vec::new();
+        }
+        let text_of = |range: &ByteRange| buffer.text(range.clone()).unwrap_or_default();
+        let (upper, gap, lower) = (
+            text_of(&first_range),
+            text_of(&(first_range.end..second_range.start)),
+            text_of(&second_range),
+        );
+        let delta = if self.selection().start < second_range.start {
+            (lower.len() + gap.len()).cast_signed()
+        } else {
+            -(upper.len() + gap.len()).cast_signed()
         };
-        let range =
-            self.buffer.line_start(LineIndex(first))..self.buffer.line_end(LineIndex(last_line));
-        let moved = |offset: ByteOffset| ByteOffset(offset.get().saturating_add_signed(moved_by));
+        let moved = |offset: ByteOffset| ByteOffset(offset.get().saturating_add_signed(delta));
         let select = moved(self.anchor)..moved(self.caret);
-        self.replace(range, &text, EditKind::Other, select)
+        let text = format!("{lower}{gap}{upper}");
+        self.replace(
+            first_range.start..second_range.end,
+            &text,
+            EditKind::Other,
+            select,
+        )
     }
 
     pub(crate) fn toggle_line_comment(&mut self, prefix: &str) -> Vec<Edit> {
