@@ -92,6 +92,20 @@ impl Language {
     }
 
     #[must_use]
+    pub fn block_comment(self) -> Option<(&'static str, &'static str)> {
+        match self {
+            Self::Java | Self::Kotlin | Self::Groovy | Self::Sql => Some(("/*", "*/")),
+            Self::Xml | Self::Markdown => Some(("<!--", "-->")),
+            Self::Yaml
+            | Self::Properties
+            | Self::Json
+            | Self::Toml
+            | Self::Shell
+            | Self::Dockerfile => None,
+        }
+    }
+
+    #[must_use]
     pub fn name(self) -> &'static str {
         match self {
             Self::Java => "Java",

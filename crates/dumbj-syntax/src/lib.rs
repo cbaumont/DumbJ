@@ -155,6 +155,40 @@ impl SyntaxTree {
     }
 }
 
+impl SyntaxTree {
+    /// The block comment containing `offset` or ending just before it.
+    #[must_use]
+    pub fn block_comment_at(
+        &self,
+        buffer: &Buffer,
+        offset: ByteOffset,
+    ) -> Option<dumbj_text::ByteRange> {
+        let (open, close) = self.language.block_comment()?;
+        let at = offset.get();
+        [Some(at), at.checked_sub(1)]
+            .into_iter()
+            .flatten()
+            .find_map(|start| {
+                let mut node = self
+                    .tree()
+                    .root_node()
+                    .descendant_for_byte_range(start, start)?;
+                loop {
+                    let kind = node.kind().to_ascii_lowercase();
+                    if kind.contains("comment") || kind == "marginalia" {
+                        let range = ByteOffset(node.start_byte())..ByteOffset(node.end_byte());
+                        let text = buffer.text(range.clone()).ok()?;
+                        let wraps = text.len() >= open.len() + close.len()
+                            && text.starts_with(open)
+                            && text.ends_with(close);
+                        return wraps.then_some(range);
+                    }
+                    node = node.parent()?;
+                }
+            })
+    }
+}
+
 const BRACKETS: [(&str, &str); 4] = [("(", ")"), ("[", "]"), ("{", "}"), ("<", ">")];
 
 impl SyntaxTree {

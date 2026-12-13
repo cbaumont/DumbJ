@@ -653,6 +653,69 @@ impl EditorModel {
         applied
     }
 
+    /// Removes the delimiters of `comment` when given, otherwise wraps the selection, or
+    /// without one the text of the caret's line, in `open` and `close`.
+    pub(crate) fn toggle_block_comment(
+        &mut self,
+        open: &str,
+        close: &str,
+        comment: Option<ByteRange>,
+    ) -> Vec<Edit> {
+        if let Some(comment) = comment {
+            let text = self.buffer.text(comment.clone()).unwrap_or_default();
+            let body = text
+                .get(open.len()..text.len().saturating_sub(close.len()))
+                .unwrap_or_default();
+            let inner = body.strip_prefix(' ').unwrap_or(body);
+            let removed_before = open.len() + body.len() - inner.len();
+            let inner = inner.strip_suffix(' ').unwrap_or(inner);
+            let map = |offset: ByteOffset| {
+                let relative = offset
+                    .get()
+                    .saturating_sub(comment.start.get() + removed_before)
+                    .min(inner.len());
+                ByteOffset(comment.start.get() + relative)
+            };
+            let select = if self.has_selection() {
+                comment.start..ByteOffset(comment.start.get() + inner.len())
+            } else {
+                let caret = map(self.caret);
+                caret..caret
+            };
+            let inner = inner.to_owned();
+            self.history.seal();
+            return self.replace(comment, &inner, EditKind::Other, select);
+        }
+        let range = if self.has_selection() {
+            self.selection()
+        } else {
+            let line = self.caret_point().line;
+            let text = self.buffer.line(line);
+            let start = self.buffer.line_start(line).get();
+            let content = text.trim();
+            let from = if content.is_empty() {
+                start + text.len()
+            } else {
+                start + text.len() - text.trim_start().len()
+            };
+            ByteOffset(from)..ByteOffset(from + content.len())
+        };
+        let inner = self.buffer.text(range.clone()).unwrap_or_default();
+        let text = format!("{open}{inner}{close}");
+        let select = if self.has_selection() {
+            range.start..ByteOffset(range.start.get() + text.len())
+        } else {
+            let caret = if inner.is_empty() {
+                range.start.get() + open.len()
+            } else {
+                self.caret.get().clamp(range.start.get(), range.end.get()) + open.len()
+            };
+            ByteOffset(caret)..ByteOffset(caret)
+        };
+        self.history.seal();
+        self.replace(range, &text, EditKind::Other, select)
+    }
+
     pub(crate) fn undo(&mut self) -> Vec<Edit> {
         let Some((edits, carets)) = self.history.undo(&mut self.buffer) else {
             return Vec::new();
@@ -1615,6 +1678,31 @@ mod tests {
         assert_eq!(
             edited("[  // a\n  //b]", |m| drop(m.toggle_line_comment("//"))),
             "[  a\n  b]"
+        );
+    }
+
+    #[test]
+    fn block_comments_toggle() {
+        let wrap = |text| edited(text, |m| drop(m.toggle_block_comment("/*", "*/", None)));
+        assert_eq!(wrap("a [b c] d"), "a [/*b c*/] d");
+        assert_eq!(wrap("  int |x;  \nnext"), "  /*int |x;*/  \nnext");
+        assert_eq!(wrap("a\n  |\nb"), "a\n  /*|*/\nb");
+        let unwrap = |text, start, end| {
+            edited(text, |m| {
+                drop(m.toggle_block_comment("/*", "*/", Some(ByteOffset(start)..ByteOffset(end))));
+            })
+        };
+        assert_eq!(unwrap("a /* b|c */ d", 2, 10), "a b|c d");
+        assert_eq!(unwrap("a /*b|c*/ d", 2, 8), "a b|c d");
+        assert_eq!(unwrap("a [/* bc */] d", 2, 10), "a [bc] d");
+        assert_eq!(unwrap("a /**/| d", 2, 6), "a | d");
+        assert_eq!(
+            edited("x <!-- |y -->", |m| drop(m.toggle_block_comment(
+                "<!--",
+                "-->",
+                Some(ByteOffset(2)..ByteOffset(12))
+            ))),
+            "x |y"
         );
     }
 

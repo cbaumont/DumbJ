@@ -67,6 +67,7 @@ impl EditorView {
                 | Action::MoveStatementUp
                 | Action::MoveStatementDown
                 | Action::ToggleLineComment
+                | Action::ToggleBlockComment
         );
         if !is_edit {
             return false;
@@ -107,10 +108,43 @@ impl EditorView {
                     None => Vec::new(),
                 }
             }
+            Action::ToggleBlockComment => self.toggle_block_comment(),
             _ => Vec::new(),
         };
         self.edited(&edits, cx);
         true
+    }
+
+    fn toggle_block_comment(&mut self) -> Vec<Edit> {
+        let Some((open, close)) = self
+            .language
+            .and_then(dumbj_syntax::Language::block_comment)
+        else {
+            return Vec::new();
+        };
+        let buffer = self.model.buffer();
+        let comment = match &self.syntax {
+            Some(tree) if !tree.is_parsed_from(buffer) => return Vec::new(),
+            Some(tree) => {
+                let selection = self.model.selection();
+                tree.block_comment_at(buffer, selection.start)
+                    .filter(|comment| {
+                        comment.start <= selection.start && selection.end <= comment.end
+                    })
+                    .or_else(|| {
+                        let selected = self.model.selected_text();
+                        let leading = selected.len() - selected.trim_start().len();
+                        let start = ByteOffset(selection.start.get() + leading);
+                        tree.block_comment_at(buffer, ByteOffset(start.get() + 1))
+                            .filter(|comment| {
+                                comment.start == start
+                                    && comment.end.get() - start.get() == selected.trim().len()
+                            })
+                    })
+            }
+            None => None,
+        };
+        self.model.toggle_block_comment(open, close, comment)
     }
 
     fn move_statement(&mut self, down: bool) -> Vec<Edit> {

@@ -122,6 +122,7 @@ Linux uses the `DumbJ` keymap (IntelliJ's `macOS For All` plus DumbJ's own actio
 | Move Statement Up | `edit.move-statement-up` | `MoveStatementUp` | `Ctrl+Shift+Up` | `⇧⌘Up` |
 | Move Statement Down | `edit.move-statement-down` | `MoveStatementDown` | `Ctrl+Shift+Down` | `⇧⌘Down` |
 | Comment with Line Comment | `edit.toggle-line-comment` | `CommentByLineComment` | `Ctrl+/` / `Ctrl+Num/` | `⌘/` / `⌘Num/` |
+| Comment with Block Comment | `edit.toggle-block-comment` | `CommentByBlockComment` | `Ctrl+Shift+/` / `Ctrl+Shift+Num/` | `⌥⌘/` / `⌥⌘Num/` / `⌃⇧/` / `⌃⇧Num/` / `⇧⌘/` / `⇧⌘Num/` |
 | Next Change | `vcs.next-change` | `VcsShowNextChangeMarker` | `Ctrl+Alt+Shift+Down` / `Alt+Shift+PgDn` | `⌃⌥⇧Down` |
 | Previous Change | `vcs.previous-change` | `VcsShowPrevChangeMarker` | `Ctrl+Alt+Shift+Up` / `Alt+Shift+PgUp` | `⌃⌥⇧Up` |
 | Rollback Lines | `vcs.rollback-lines` | `Vcs.RollbackChangedLines` | `Ctrl+Alt+Z` | `⌥⌘Z` |
@@ -170,4 +171,4 @@ Linux uses the `DumbJ` keymap (IntelliJ's `macOS For All` plus DumbJ's own actio
 
 ## Not implemented yet
 
-Required by BRIEF §6.2: `Replace`, `SelectNextOccurrence`, `UnselectPreviousOccurrence`, `SelectAllOccurrences`, `EditorCloneCaretAbove`, `EditorCloneCaretBelow`, `EditorToggleColumnMode`, `CommentByBlockComment`, `JumpToLastWindow`, `Vcs.QuickListPopupAction`, `RecentChanges`.
+Required by BRIEF §6.2: `Replace`, `SelectNextOccurrence`, `UnselectPreviousOccurrence`, `SelectAllOccurrences`, `EditorCloneCaretAbove`, `EditorCloneCaretBelow`, `EditorToggleColumnMode`, `JumpToLastWindow`, `Vcs.QuickListPopupAction`, `RecentChanges`.

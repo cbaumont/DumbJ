@@ -587,3 +587,36 @@ fn fold_regions() {
         ]
     );
 }
+
+#[test]
+fn block_comments_are_found_around_the_caret() {
+    let comment = |language, marked: &str| {
+        let (buffer, tree, caret) = at_caret(language, marked);
+        tree.block_comment_at(&buffer, caret)
+            .map(|range| buffer.text(range).unwrap())
+    };
+    assert_eq!(
+        comment(Language::Java, "int a; /* o§ne */ int b;").as_deref(),
+        Some("/* one */")
+    );
+    assert_eq!(
+        comment(Language::Java, "int a; /* one */§ int b;").as_deref(),
+        Some("/* one */"),
+        "just after the comment"
+    );
+    assert_eq!(
+        comment(Language::Java, "int a; // o§ne"),
+        None,
+        "a line comment"
+    );
+    assert_eq!(comment(Language::Java, "String s = \"/* §x */\";"), None);
+    assert_eq!(
+        comment(Language::Kotlin, "val a = 1 /* o§ne */").as_deref(),
+        Some("/* one */")
+    );
+    assert_eq!(
+        comment(Language::Xml, "<a><!-- o§ne --></a>").as_deref(),
+        Some("<!-- one -->")
+    );
+    assert_eq!(comment(Language::Yaml, "a: 1 # o§ne"), None);
+}

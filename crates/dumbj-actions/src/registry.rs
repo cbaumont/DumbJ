@@ -125,6 +125,7 @@ pub enum Action {
     MoveStatementUp,
     MoveStatementDown,
     ToggleLineComment,
+    ToggleBlockComment,
     NextChange,
     PreviousChange,
     RollbackChangedLines,
@@ -819,6 +820,12 @@ const REGISTRY: &[ActionInfo] = &[
         Action::ToggleLineComment,
         "edit.toggle-line-comment",
         "Comment with Line Comment",
+        Scope::Editor,
+    ),
+    info(
+        Action::ToggleBlockComment,
+        "edit.toggle-block-comment",
+        "Comment with Block Comment",
         Scope::Editor,
     ),
     info(

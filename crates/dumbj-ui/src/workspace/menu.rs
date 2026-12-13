@@ -55,6 +55,7 @@ const EDIT: Entries = &[
     Some(Action::MoveStatementUp),
     Some(Action::MoveStatementDown),
     Some(Action::ToggleLineComment),
+    Some(Action::ToggleBlockComment),
 ];
 
 const VIEW: Entries = &[
