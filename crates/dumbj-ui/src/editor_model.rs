@@ -871,7 +871,7 @@ impl EditorModel {
         for edit in &edits {
             self.after_edit(edit);
         }
-        self.restore(carets);
+        self.restore(carets.first().copied().unwrap_or_default());
         edits
     }
 
@@ -882,7 +882,7 @@ impl EditorModel {
         for edit in &edits {
             self.after_edit(edit);
         }
-        self.restore(carets);
+        self.restore(carets.first().copied().unwrap_or_default());
         edits
     }
 

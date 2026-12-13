@@ -41,8 +41,8 @@ impl Change {
 struct Group {
     id: u64,
     changes: Vec<Change>,
-    before: Carets,
-    after: Carets,
+    before: Vec<Carets>,
+    after: Vec<Carets>,
     kind: EditKind,
     sealed: bool,
 }
@@ -57,6 +57,7 @@ pub struct History {
     saved: Option<u64>,
     explicit_group: bool,
     start_new_group: bool,
+    group_depth: usize,
 }
 
 impl Default for History {
@@ -68,6 +69,7 @@ impl Default for History {
             saved: Some(0),
             explicit_group: false,
             start_new_group: false,
+            group_depth: 0,
         }
     }
 }
@@ -150,7 +152,7 @@ impl History {
         if self.joins_latest(&change, kind) {
             if let Some(group) = self.undo.back_mut() {
                 group.changes.push(change);
-                group.after = after;
+                group.after = vec![after];
             }
         } else {
             let id = self.next_id;
@@ -158,8 +160,8 @@ impl History {
             self.undo.push_back(Group {
                 id,
                 changes: vec![change],
-                before,
-                after,
+                before: vec![before],
+                after: vec![after],
                 kind: if self.explicit_group {
                     EditKind::Other
                 } else {
@@ -191,21 +193,45 @@ impl History {
         }
     }
 
+    /// Starts an undo step that holds every edit until the matching
+    /// [`end_group`](Self::end_group). Groups nest; only the outermost one counts.
     pub fn begin_group(&mut self) {
-        self.seal();
-        self.explicit_group = true;
-        self.start_new_group = true;
+        if self.group_depth == 0 {
+            self.seal();
+            self.explicit_group = true;
+            self.start_new_group = true;
+        }
+        self.group_depth += 1;
     }
 
     pub fn end_group(&mut self) {
-        self.explicit_group = false;
-        self.start_new_group = false;
-        self.seal();
+        self.group_depth = self.group_depth.saturating_sub(1);
+        if self.group_depth == 0 {
+            self.explicit_group = false;
+            self.start_new_group = false;
+            self.seal();
+        }
+    }
+
+    /// An id that changes whenever an edit starts a new undo step.
+    #[must_use]
+    pub fn latest_step(&self) -> u64 {
+        self.current_id()
+    }
+
+    /// Replaces the caret states of the latest undo step, for an edit made at several
+    /// carets. Does nothing unless that step began after `since`, a
+    /// [`latest_step`](Self::latest_step) value.
+    pub fn set_step_carets(&mut self, since: u64, before: Vec<Carets>, after: Vec<Carets>) {
+        if let Some(group) = self.undo.back_mut().filter(|group| group.id > since) {
+            group.before = before;
+            group.after = after;
+        }
     }
 
     /// Undoes the latest group. Returns the edits applied to the buffer, in application
-    /// order, and the caret state to restore.
-    pub fn undo(&mut self, buffer: &mut Buffer) -> Option<(Vec<Edit>, Carets)> {
+    /// order, and the carets to restore, the primary one first.
+    pub fn undo(&mut self, buffer: &mut Buffer) -> Option<(Vec<Edit>, Vec<Carets>)> {
         self.seal();
         let group = self.undo.pop_back()?;
         let mut edits = Vec::with_capacity(group.changes.len());
@@ -216,12 +242,12 @@ impl History {
                     .ok()?,
             );
         }
-        let before = group.before;
+        let before = group.before.clone();
         self.redo.push(group);
         Some((edits, before))
     }
 
-    pub fn redo(&mut self, buffer: &mut Buffer) -> Option<(Vec<Edit>, Carets)> {
+    pub fn redo(&mut self, buffer: &mut Buffer) -> Option<(Vec<Edit>, Vec<Carets>)> {
         self.seal();
         let group = self.redo.pop()?;
         let mut edits = Vec::with_capacity(group.changes.len());
@@ -232,7 +258,7 @@ impl History {
                     .ok()?,
             );
         }
-        let after = group.after;
+        let after = group.after.clone();
         self.undo.push_back(Group {
             sealed: true,
             ..group
@@ -437,6 +463,33 @@ mod tests {
         assert_eq!(edits.len(), 3);
         assert_eq!(buffer.to_string(), "one\ntwo\n");
         assert!(!history.can_undo());
+    }
+
+    #[test]
+    fn nested_groups_are_one_step_with_the_carets_given() {
+        let (mut history, mut buffer) = (History::new(), Buffer::new("ab"));
+        let since = history.latest_step();
+        history.begin_group();
+        put(&mut history, &mut buffer, (2, 2), "x", EditKind::Insert);
+        history.begin_group();
+        put(&mut history, &mut buffer, (1, 1), "x", EditKind::Insert);
+        history.end_group();
+        put(&mut history, &mut buffer, (0, 0), "x", EditKind::Insert);
+        history.end_group();
+        history.set_step_carets(since, vec![at(0), at(2)], vec![at(1), at(5)]);
+        assert_eq!(buffer.to_string(), "xaxbx");
+        let (_, carets) = history.undo(&mut buffer).unwrap();
+        assert_eq!(buffer.to_string(), "ab");
+        assert_eq!(carets, [at(0), at(2)]);
+        let (_, carets) = history.redo(&mut buffer).unwrap();
+        assert_eq!(carets, [at(1), at(5)]);
+        let latest = history.latest_step();
+        history.set_step_carets(latest, vec![], vec![]);
+        assert_eq!(
+            history.undo(&mut buffer).unwrap().1,
+            [at(0), at(2)],
+            "an older step is kept"
+        );
     }
 
     #[test]
