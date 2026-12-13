@@ -91,6 +91,23 @@ impl Language {
         }
     }
 
+    /// The pairs typing an opening character closes, as IDEA's Insert pair bracket and
+    /// quote settings do for the language.
+    #[must_use]
+    pub fn auto_pairs(self) -> &'static [(char, char)] {
+        const CODE: &[(char, char)] =
+            &[('(', ')'), ('[', ']'), ('{', '}'), ('"', '"'), ('\'', '\'')];
+        match self {
+            Self::Java | Self::Kotlin | Self::Groovy | Self::Shell => CODE,
+            Self::Json => &[('[', ']'), ('{', '}'), ('"', '"')],
+            Self::Yaml | Self::Toml => &[('[', ']'), ('{', '}'), ('"', '"'), ('\'', '\'')],
+            Self::Sql => &[('(', ')'), ('"', '"'), ('\'', '\'')],
+            Self::Dockerfile => &[('[', ']'), ('"', '"')],
+            Self::Xml => &[('"', '"')],
+            Self::Markdown | Self::Properties => &[],
+        }
+    }
+
     #[must_use]
     pub fn block_comment(self) -> Option<(&'static str, &'static str)> {
         match self {

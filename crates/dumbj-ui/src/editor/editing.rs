@@ -77,7 +77,7 @@ impl EditorView {
         }
         self.marked = None;
         let edits = match action {
-            Action::Backspace => self.model.backspace(),
+            Action::Backspace => self.model.backspace(self.pairs()),
             Action::Delete => self.model.delete_forward(),
             Action::Enter => self.model.newline(),
             Action::Tab => self.model.indent(),
@@ -113,6 +113,11 @@ impl EditorView {
         };
         self.edited(&edits, cx);
         true
+    }
+
+    fn pairs(&self) -> &'static [(char, char)] {
+        self.language
+            .map_or(&[], dumbj_syntax::Language::auto_pairs)
     }
 
     fn toggle_block_comment(&mut self) -> Vec<Edit> {
@@ -471,9 +476,16 @@ impl EntityInputHandler for EditorView {
             .map(|range| self.input_range(&range))
             .or_else(|| self.marked.take());
         self.marked = None;
-        let edits = match range {
-            Some(range) => self.model.replace_range(range, text),
-            None => self.model.insert(text),
+        let mut chars = text.chars();
+        let single = chars.next().filter(|_| chars.next().is_none());
+        let paired = match (&range, single) {
+            (None, Some(typed)) => self.model.type_char(typed, self.pairs()),
+            _ => None,
+        };
+        let edits = match (paired, range) {
+            (Some(edits), _) => edits,
+            (None, Some(range)) => self.model.replace_range(range, text),
+            (None, None) => self.model.insert(text),
         };
         self.edited(&edits, cx);
         window.invalidate_character_coordinates();

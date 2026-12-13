@@ -375,9 +375,76 @@ impl EditorModel {
         self.replace(range, "", EditKind::Other, start..start)
     }
 
-    pub(crate) fn backspace(&mut self) -> Vec<Edit> {
+    /// Typing `typed`, with IDEA's pairing: an opening character wraps the selection or
+    /// inserts its partner, and a closing one steps over the same character after the
+    /// caret. `None` when typing is plain insertion.
+    pub(crate) fn type_char(&mut self, typed: char, pairs: &[(char, char)]) -> Option<Vec<Edit>> {
+        let next = self.char_after(self.caret);
+        if self.has_selection() {
+            let &(open, close) = pairs.iter().find(|(open, _)| *open == typed)?;
+            let selection = self.selection();
+            let inner = self.selected_text();
+            let text = format!("{open}{inner}{close}");
+            let start = ByteOffset(selection.start.get() + open.len_utf8());
+            let select = start..ByteOffset(start.get() + inner.len());
+            self.history.seal();
+            return Some(self.replace(selection, &text, EditKind::Other, select));
+        }
+        if let Some(&(open, close)) = pairs.iter().find(|(_, close)| *close == typed)
+            && next == Some(close)
+            && (open == close || self.line_is_balanced(open, close))
+        {
+            self.move_to(self.buffer.next_char(self.caret), false);
+            return Some(Vec::new());
+        }
+        let &(open, close) = pairs.iter().find(|(open, _)| *open == typed)?;
+        let next_allows = next.is_none_or(|c| c.is_whitespace() || ")]};,".contains(c));
+        let previous = self.char_before(self.caret);
+        let quote_allowed = open != close || previous.is_none_or(|c| !is_word_char(c) && c != open);
+        if !next_allows || !quote_allowed {
+            return None;
+        }
+        let caret = ByteOffset(self.caret.get() + open.len_utf8());
+        Some(self.replace(
+            self.caret..self.caret,
+            &format!("{open}{close}"),
+            EditKind::Insert,
+            caret..caret,
+        ))
+    }
+
+    fn char_after(&self, offset: ByteOffset) -> Option<char> {
+        let end = self.buffer.next_char(offset);
+        (end > offset)
+            .then(|| self.buffer.text(offset..end).ok()?.chars().next())
+            .flatten()
+    }
+
+    fn char_before(&self, offset: ByteOffset) -> Option<char> {
+        let start = self.buffer.prev_char(offset);
+        (start < offset)
+            .then(|| self.buffer.text(start..offset).ok()?.chars().next())
+            .flatten()
+    }
+
+    fn line_is_balanced(&self, open: char, close: char) -> bool {
+        let line = self.buffer.line(self.caret_point().line);
+        let count = |wanted: char| line.chars().filter(|c| *c == wanted).count();
+        count(open) == count(close)
+    }
+
+    /// Backspace between an empty pair deletes both halves.
+    pub(crate) fn backspace(&mut self, pairs: &[(char, char)]) -> Vec<Edit> {
         if self.has_selection() {
             return self.delete_selection();
+        }
+        if let (Some(before), Some(after)) =
+            (self.char_before(self.caret), self.char_after(self.caret))
+            && pairs.contains(&(before, after))
+        {
+            let start = ByteOffset(self.caret.get() - before.len_utf8());
+            let end = ByteOffset(self.caret.get() + after.len_utf8());
+            return self.replace(start..end, "", EditKind::DeleteBackward, start..start);
         }
         let point = self.caret_point();
         let start = if point.column == 0 && point.line.get() > 0 {
@@ -1592,12 +1659,51 @@ mod tests {
         assert_eq!(edited("a|c", |m| drop(m.paste("1\r\n2"))), "a1\n2|c");
     }
 
+    const PAIRS: &[(char, char)] = &[('(', ')'), ('{', '}'), ('"', '"')];
+
+    fn typed(text: &str, c: char) -> String {
+        edited(text, |m| {
+            if m.type_char(c, PAIRS).is_none() {
+                m.insert(&c.to_string());
+            }
+        })
+    }
+
+    #[test]
+    fn brackets_and_quotes_close_themselves() {
+        assert_eq!(typed("f|", '('), "f(|)");
+        assert_eq!(typed("f| x", '('), "f(|) x");
+        assert_eq!(typed("f|x", '('), "f(|x", "not before a word");
+        assert_eq!(typed("f(|)", ')'), "f()|", "steps over");
+        assert_eq!(
+            typed("f(g(|)", ')'),
+            "f(g()|)",
+            "an unbalanced line gets a new one"
+        );
+        assert_eq!(typed("a = |;", '"'), "a = \"|\";");
+        assert_eq!(typed("a = \"|\";", '"'), "a = \"\"|;", "steps over a quote");
+        assert_eq!(typed("don|", '"'), "don\"|", "not after a word");
+        assert_eq!(
+            typed("a [b c] d", '('),
+            "a ([b c]) d",
+            "wraps the selection"
+        );
+        assert_eq!(typed("a [b c] d", 'x'), "a x| d");
+        assert_eq!(typed("|", 'x'), "x|");
+        assert_eq!(edited("f(|)", |m| drop(m.backspace(PAIRS))), "f|");
+        assert_eq!(edited("f(|x)", |m| drop(m.backspace(PAIRS))), "f|x)");
+        let mut model = marked("f|");
+        model.type_char('(', PAIRS);
+        model.undo();
+        assert_eq!(render(&model), "f|", "one undo step");
+    }
+
     #[test]
     fn backspace_and_delete_cross_line_breaks() {
-        assert_eq!(edited("ab|c", |m| drop(m.backspace())), "a|c");
-        assert_eq!(edited("a\n|b", |m| drop(m.backspace())), "a|b");
-        assert_eq!(edited("a\r\n|b", |m| drop(m.backspace())), "a|b");
-        assert_eq!(edited("|a", |m| drop(m.backspace())), "|a");
+        assert_eq!(edited("ab|c", |m| drop(m.backspace(&[]))), "a|c");
+        assert_eq!(edited("a\n|b", |m| drop(m.backspace(&[]))), "a|b");
+        assert_eq!(edited("a\r\n|b", |m| drop(m.backspace(&[]))), "a|b");
+        assert_eq!(edited("|a", |m| drop(m.backspace(&[]))), "|a");
         assert_eq!(edited("a|\r\nb", |m| drop(m.delete_forward())), "a|b");
         assert_eq!(edited("a|é", |m| drop(m.delete_forward())), "a|");
         assert_eq!(edited("a[bc]d", |m| drop(m.delete_forward())), "a|d");
@@ -1736,13 +1842,13 @@ mod tests {
         model.insert("a");
         model.insert("b");
         assert!(model.is_modified());
-        model.backspace();
-        model.backspace();
+        model.backspace(&[]);
+        model.backspace(&[]);
         assert!(!model.is_modified());
         model.insert("c");
         assert!(model.is_modified());
         model.mark_saved();
-        model.backspace();
+        model.backspace(&[]);
         assert!(model.is_modified(), "compared with the last save");
     }
 
