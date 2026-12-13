@@ -42,6 +42,11 @@ const EDIT: Entries = &[
     Some(Action::SelectAll),
     Some(Action::ExtendSelection),
     Some(Action::ShrinkSelection),
+    Some(Action::SelectNextOccurrence),
+    Some(Action::UnselectPreviousOccurrence),
+    Some(Action::SelectAllOccurrences),
+    Some(Action::CloneCaretAbove),
+    Some(Action::CloneCaretBelow),
     None,
     Some(Action::Find),
     Some(Action::FindNext),
@@ -575,6 +580,7 @@ mod tests {
                         | Action::FindToggleCase
                         | Action::FindToggleWords
                         | Action::FindToggleRegex
+                        | Action::AddOrRemoveCaret
                 )
             })
             .filter(|action| !in_bar.contains(action))

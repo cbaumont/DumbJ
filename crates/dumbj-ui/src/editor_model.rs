@@ -6,6 +6,10 @@ use dumbj_text::{
     Buffer, ByteOffset, ByteRange, Carets, Edit, EditKind, History, LineIndex, Point, is_word_char,
 };
 
+mod carets;
+
+pub(crate) use carets::Cursor;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Motion {
     Left,
@@ -28,6 +32,11 @@ pub(crate) struct EditorModel {
     anchor: ByteOffset,
     caret: ByteOffset,
     goal_column: Option<usize>,
+    /// Carets besides the primary one, in the order they were added.
+    others: Vec<Cursor>,
+    /// Whether the occurrence selection started from the caret's word, so that further
+    /// occurrences are whole words only, as in IDEA. Any other selection clears it.
+    word_occurrences: bool,
     extended: Vec<(ByteRange, ByteRange)>,
     pub(crate) folds: Folds,
     history: History,
@@ -169,8 +178,11 @@ impl EditorModel {
         self.buffer.text(self.selection()).unwrap_or_default()
     }
 
+    /// Moves the primary caret and drops the others.
     pub(crate) fn move_to(&mut self, offset: ByteOffset, extend: bool) {
         self.history.seal();
+        self.others.clear();
+        self.word_occurrences = false;
         self.caret = self.buffer.clamp(offset);
         self.folds
             .reveal(self.buffer.point_at(self.caret).line.get());
@@ -180,8 +192,11 @@ impl EditorModel {
         self.goal_column = None;
     }
 
+    /// Selects `range` with the primary caret and drops the others.
     pub(crate) fn select(&mut self, range: ByteRange) {
         self.history.seal();
+        self.others.clear();
+        self.word_occurrences = false;
         self.anchor = self.buffer.clamp(range.start);
         self.caret = self.buffer.clamp(range.end);
         self.folds
@@ -325,6 +340,7 @@ impl EditorModel {
     }
 
     pub(crate) fn reload(&mut self, text: &str) -> Vec<Edit> {
+        self.others.clear();
         let caret = ByteOffset(text.floor_char_boundary(self.caret.get()));
         let edits = self.replace(
             ByteOffset::ZERO..self.buffer.len(),
@@ -871,7 +887,7 @@ impl EditorModel {
         for edit in &edits {
             self.after_edit(edit);
         }
-        self.restore(carets.first().copied().unwrap_or_default());
+        self.restore_set(&carets);
         edits
     }
 
@@ -882,7 +898,7 @@ impl EditorModel {
         for edit in &edits {
             self.after_edit(edit);
         }
-        self.restore(carets.first().copied().unwrap_or_default());
+        self.restore_set(&carets);
         edits
     }
 
@@ -977,7 +993,7 @@ impl EditorModel {
         })
     }
 
-    pub(crate) fn apply_motion(&mut self, motion: Motion, extend: bool) {
+    fn apply_motion_one(&mut self, motion: Motion, extend: bool) {
         let selection = self.selection();
         let collapse = !extend && self.has_selection();
         let (target, keep_goal) = match motion {
@@ -1715,7 +1731,7 @@ mod tests {
         render(&model)
     }
 
-    fn marked(text: &str) -> EditorModel {
+    pub(super) fn marked(text: &str) -> EditorModel {
         let plain: String = text.chars().filter(|c| !"|[]".contains(*c)).collect();
         let mut model = model(&plain);
         if let Some(caret) = text.find('|') {
@@ -1728,7 +1744,7 @@ mod tests {
         model
     }
 
-    fn render(model: &EditorModel) -> String {
+    pub(super) fn render(model: &EditorModel) -> String {
         let mut text = model.buffer().to_string();
         let selection = model.selection();
         if selection.is_empty() {

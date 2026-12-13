@@ -125,6 +125,12 @@ Linux uses the `DumbJ` keymap (IntelliJ's `macOS For All` plus DumbJ's own actio
 | Move Statement Down | `edit.move-statement-down` | `MoveStatementDown` | `Ctrl+Shift+Down` | `⇧⌘Down` |
 | Comment with Line Comment | `edit.toggle-line-comment` | `CommentByLineComment` | `Ctrl+/` / `Ctrl+Num/` | `⌘/` / `⌘Num/` |
 | Comment with Block Comment | `edit.toggle-block-comment` | `CommentByBlockComment` | `Ctrl+Shift+/` / `Ctrl+Shift+Num/` | `⌥⌘/` / `⌥⌘Num/` / `⌃⇧/` / `⌃⇧Num/` / `⇧⌘/` / `⇧⌘Num/` |
+| Add Selection for Next Occurrence | `edit.select-next-occurrence` | `SelectNextOccurrence` | `Ctrl+G` | `⌃G` |
+| Unselect Occurrence | `edit.unselect-occurrence` | `UnselectPreviousOccurrence` | `Ctrl+Shift+G` | `⌃⇧G` |
+| Select All Occurrences | `edit.select-all-occurrences` | `SelectAllOccurrences` | `Ctrl+Alt+Shift+G` | `⌃⌘G` |
+| Clone Caret Above | `edit.clone-caret-above` | `EditorCloneCaretAbove` | `Alt+Shift+PgUp` | `⌥⇧⌘Up` |
+| Clone Caret Below | `edit.clone-caret-below` | `EditorCloneCaretBelow` | `Alt+Shift+PgDn` | `⌥⇧⌘Down` |
+| Add or Remove Caret | `edit.add-or-remove-caret` | `EditorAddOrRemoveCaret` | `Alt+Shift+Click` | `⌥⇧Click` |
 | Next Change | `vcs.next-change` | `VcsShowNextChangeMarker` | `Ctrl+Alt+Shift+Down` / `Alt+Shift+PgDn` | `⌃⌥⇧Down` |
 | Previous Change | `vcs.previous-change` | `VcsShowPrevChangeMarker` | `Ctrl+Alt+Shift+Up` / `Alt+Shift+PgUp` | `⌃⌥⇧Up` |
 | Rollback Lines | `vcs.rollback-lines` | `Vcs.RollbackChangedLines` | `Ctrl+Alt+Z` | `⌥⌘Z` |
@@ -173,4 +179,4 @@ Linux uses the `DumbJ` keymap (IntelliJ's `macOS For All` plus DumbJ's own actio
 
 ## Not implemented yet
 
-Required by BRIEF §6.2: `SelectNextOccurrence`, `UnselectPreviousOccurrence`, `SelectAllOccurrences`, `EditorCloneCaretAbove`, `EditorCloneCaretBelow`, `EditorToggleColumnMode`, `JumpToLastWindow`, `Vcs.QuickListPopupAction`, `RecentChanges`.
+Required by BRIEF §6.2: `EditorToggleColumnMode`, `JumpToLastWindow`, `Vcs.QuickListPopupAction`, `RecentChanges`.

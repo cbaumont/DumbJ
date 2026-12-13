@@ -87,6 +87,12 @@
   <action id="DumbJ.Diff.ToggleIgnoreWhitespace">
     <keyboard-shortcut first-keystroke="control alt shift P" second-keystroke="W"/>
   </action>
+  <action id="EditorCloneCaretAbove">
+    <keyboard-shortcut first-keystroke="meta alt shift UP"/>
+  </action>
+  <action id="EditorCloneCaretBelow">
+    <keyboard-shortcut first-keystroke="meta alt shift DOWN"/>
+  </action>
   <action id="DumbJ.ReplaceAll">
     <keyboard-shortcut first-keystroke="meta alt A"/>
   </action>

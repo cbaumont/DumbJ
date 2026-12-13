@@ -13,6 +13,7 @@ use gpui::{
     Window, point,
 };
 
+use crate::editor_model::EditorModel;
 use crate::line_edit::utf16_to_byte;
 
 use super::{EditorView, LINE_HEIGHT, Reveal, fold_regions};
@@ -79,35 +80,40 @@ impl EditorView {
             return true;
         }
         self.marked = None;
+        let pairs = self.pairs();
+        // Moving lines at several carets could carry one caret's lines over another's.
+        let single = self.model.caret_count() == 1;
         let edits = match action {
-            Action::Backspace => self.model.backspace(self.pairs()),
-            Action::Delete => self.model.delete_forward(),
-            Action::Enter => self.model.newline(),
-            Action::Tab => self.model.indent(),
-            Action::Unindent => self.model.unindent(),
+            Action::Backspace => self.model.each_caret(|m| m.backspace(pairs)),
+            Action::Delete => self.model.each_caret(EditorModel::delete_forward),
+            Action::Enter => self.model.each_caret(EditorModel::newline),
+            Action::Tab => self.model.each_caret(EditorModel::indent),
+            Action::Unindent => self.model.each_caret(EditorModel::unindent),
             Action::Cut => {
-                let selected = self.model.selected_text();
-                if selected.is_empty() {
+                let selected = self.model.selected_texts();
+                if selected.iter().all(String::is_empty) {
                     return true;
                 }
-                cx.write_to_clipboard(ClipboardItem::new_string(selected));
-                self.model.delete_selection()
+                cx.write_to_clipboard(ClipboardItem::new_string(selected.join("\n")));
+                self.model.each_caret(EditorModel::delete_selection)
             }
             Action::Paste => match cx.read_from_clipboard().and_then(|item| item.text()) {
-                Some(text) => self.model.paste(&text),
+                Some(text) => self.model.paste_at_carets(&text),
                 None => Vec::new(),
             },
             Action::Undo => self.model.undo(),
             Action::Redo => self.model.redo(),
-            Action::DuplicateLine => self.model.duplicate(),
-            Action::DeleteLine => self.model.delete_line(),
-            Action::MoveLineUp => self.model.move_lines(false),
-            Action::MoveLineDown => self.model.move_lines(true),
-            Action::MoveStatementUp => self.move_statement(false),
-            Action::MoveStatementDown => self.move_statement(true),
+            Action::DuplicateLine => self.model.each_caret(EditorModel::duplicate),
+            Action::DeleteLine => self.model.each_caret_line(EditorModel::delete_line),
+            Action::MoveLineUp if single => self.model.move_lines(false),
+            Action::MoveLineDown if single => self.model.move_lines(true),
+            Action::MoveStatementUp if single => self.move_statement(false),
+            Action::MoveStatementDown if single => self.move_statement(true),
             Action::ToggleLineComment => {
                 match self.language.and_then(dumbj_syntax::Language::line_comment) {
-                    Some(prefix) => self.model.toggle_line_comment(prefix),
+                    Some(prefix) => self
+                        .model
+                        .each_caret_line(|m| m.toggle_line_comment(prefix)),
                     None => Vec::new(),
                 }
             }
@@ -131,28 +137,35 @@ impl EditorView {
             return Vec::new();
         };
         let buffer = self.model.buffer();
-        let comment = match &self.syntax {
+        let tree = match &self.syntax {
             Some(tree) if !tree.is_parsed_from(buffer) => return Vec::new(),
-            Some(tree) => {
-                let selection = self.model.selection();
-                tree.block_comment_at(buffer, selection.start)
-                    .filter(|comment| {
-                        comment.start <= selection.start && selection.end <= comment.end
-                    })
-                    .or_else(|| {
-                        let selected = self.model.selected_text();
-                        let leading = selected.len() - selected.trim_start().len();
-                        let start = ByteOffset(selection.start.get() + leading);
-                        tree.block_comment_at(buffer, ByteOffset(start.get() + 1))
-                            .filter(|comment| {
-                                comment.start == start
-                                    && comment.end.get() - start.get() == selected.trim().len()
-                            })
-                    })
-            }
-            None => None,
+            tree => tree.as_ref(),
         };
-        self.model.toggle_block_comment(open, close, comment)
+        // Found before any edit, while the tree matches the text; each caret's edit stays
+        // within its own comment or line, so the carets before it keep their place. A
+        // comment two carets share is removed once: `None` skips the second caret.
+        let mut seen: Vec<ByteRange> = Vec::new();
+        let mut plans: Vec<Option<Option<ByteRange>>> = self
+            .model
+            .cursors()
+            .iter()
+            .map(|cursor| {
+                let range = cursor.range();
+                let selected = buffer.text(range.clone()).unwrap_or_default();
+                match tree.and_then(|tree| comment_around(tree, buffer, &range, &selected)) {
+                    Some(found) if seen.contains(&found) => None,
+                    Some(found) => {
+                        seen.push(found.clone());
+                        Some(Some(found))
+                    }
+                    None => Some(None),
+                }
+            })
+            .collect();
+        self.model.each_caret(|model| match plans.pop().flatten() {
+            Some(comment) => model.toggle_block_comment(open, close, comment),
+            None => Vec::new(),
+        })
     }
 
     fn move_statement(&mut self, down: bool) -> Vec<Edit> {
@@ -445,6 +458,26 @@ impl EditorView {
     }
 }
 
+/// The block comment the selection lies in, or that it selects exactly.
+fn comment_around(
+    tree: &dumbj_syntax::SyntaxTree,
+    buffer: &dumbj_text::Buffer,
+    selection: &ByteRange,
+    selected: &str,
+) -> Option<ByteRange> {
+    tree.block_comment_at(buffer, selection.start)
+        .filter(|comment| comment.start <= selection.start && selection.end <= comment.end)
+        .or_else(|| {
+            let leading = selected.len() - selected.trim_start().len();
+            let start = ByteOffset(selection.start.get() + leading);
+            tree.block_comment_at(buffer, ByteOffset(start.get() + 1))
+                .filter(|comment| {
+                    comment.start == start
+                        && comment.end.get() - start.get() == selected.trim().len()
+                })
+        })
+}
+
 impl EntityInputHandler for EditorView {
     fn text_for_range(
         &mut self,
@@ -505,14 +538,14 @@ impl EntityInputHandler for EditorView {
         self.marked = None;
         let mut chars = text.chars();
         let single = chars.next().filter(|_| chars.next().is_none());
-        let paired = match (&range, single) {
-            (None, Some(typed)) => self.model.type_char(typed, self.pairs()),
-            _ => None,
-        };
-        let edits = match (paired, range) {
-            (Some(edits), _) => edits,
-            (None, Some(range)) => self.model.replace_range(range, text),
-            (None, None) => self.model.insert(text),
+        let pairs = self.pairs();
+        let edits = match range {
+            Some(range) => self.model.replace_range(range, text),
+            None => self.model.each_caret(|model| {
+                single
+                    .and_then(|typed| model.type_char(typed, pairs))
+                    .unwrap_or_else(|| model.insert(text))
+            }),
         };
         self.edited(&edits, cx);
         window.invalidate_character_coordinates();

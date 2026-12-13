@@ -27,7 +27,7 @@ use gpui::{
 
 use crate::assets::EDITOR_FONT;
 use crate::editor_model::{
-    DisplayLine, EditorModel, FoldKind, FoldRegion, Format, Motion, scroll_to_center,
+    Cursor, DisplayLine, EditorModel, FoldKind, FoldRegion, Format, Motion, scroll_to_center,
     scroll_to_reveal,
 };
 use crate::keys::modifiers_from_gpui;
@@ -298,6 +298,8 @@ pub(crate) struct EditorView {
     idle_save: Option<Task<()>>,
     marked: Option<ByteRange>,
     encoding: TextEncoding,
+    /// The carets before the last click, which a click bound to Add or Remove Caret adds to.
+    cursors_before_click: Vec<Cursor>,
     reparse_cancel: Arc<AtomicBool>,
     load_cancel: Arc<AtomicBool>,
     load: Task<()>,
@@ -495,6 +497,7 @@ impl EditorView {
             idle_save: None,
             marked: None,
             encoding: TextEncoding::Utf8,
+            cursors_before_click: Vec::new(),
             reparse_cancel: Arc::default(),
             load_cancel: Arc::default(),
             load: Task::ready(()),
@@ -623,7 +626,7 @@ impl EditorView {
     }
 
     pub(crate) fn handle_action(&mut self, action: Action, cx: &mut Context<Self>) -> bool {
-        if self.handle_edit_action(action, cx) {
+        if self.handle_edit_action(action, cx) || self.handle_caret_action(action, cx) {
             return true;
         }
         let page = self.page_lines();
@@ -694,18 +697,41 @@ impl EditorView {
                 }
             }
             Action::Copy => {
-                let selected = self.model.selected_text();
-                if !selected.is_empty() {
-                    cx.write_to_clipboard(ClipboardItem::new_string(selected));
+                let selected = self.model.selected_texts();
+                if selected.iter().any(|text| !text.is_empty()) {
+                    cx.write_to_clipboard(ClipboardItem::new_string(selected.join("\n")));
                 }
             }
             Action::Escape => {
-                let caret = self.model.caret();
-                self.model.move_to(caret, false);
+                if !self.model.collapse_cursors() {
+                    let caret = self.model.caret();
+                    self.model.move_to(caret, false);
+                }
             }
             _ => return false,
         }
         cx.notify();
+        true
+    }
+
+    fn handle_caret_action(&mut self, action: Action, cx: &mut Context<Self>) -> bool {
+        let changed = match action {
+            Action::SelectNextOccurrence => self.model.select_next_occurrence(),
+            Action::UnselectPreviousOccurrence => self.model.remove_primary_cursor(),
+            Action::SelectAllOccurrences => self.model.select_all_occurrences(),
+            Action::CloneCaretAbove => self.model.clone_caret(true),
+            Action::CloneCaretBelow => self.model.clone_caret(false),
+            Action::AddOrRemoveCaret => {
+                let clicked = self.model.caret();
+                let before = std::mem::take(&mut self.cursors_before_click);
+                self.model.toggle_cursor(clicked, before)
+            }
+            _ => return false,
+        };
+        if changed {
+            self.reveal = Some(Reveal::Minimal);
+            cx.notify();
+        }
         true
     }
 
@@ -1128,6 +1154,7 @@ impl EditorView {
             return;
         }
         window.focus(&self.focus, cx);
+        self.cursors_before_click = self.model.cursors();
         if let Some(scrollbar) = self.painted.as_ref().and_then(|painted| painted.scrollbar)
             && event.position.x >= scrollbar.left()
         {
@@ -1367,8 +1394,7 @@ impl EditorView {
         let buffer = self.model.buffer();
         let mut span_index = spans
             .partition_point(|span| span.range.end <= buffer.line_start(LineIndex(first_line)));
-        let selection = self.model.selection();
-        let has_selection = self.model.has_selection();
+        let cursors = self.model.cursors();
         let focused = self.focus.is_focused(window);
         let selection_color = theme::ui(cx, UiRole::EditorSelection);
         let match_color = theme::ui(cx, UiRole::EditorSearchMatch);
@@ -1399,7 +1425,7 @@ impl EditorView {
         let mut painted_rows = Vec::with_capacity(last_row - first_row);
         let mut painted_blocks = Vec::with_capacity(last_row - first_row);
         let block_background = theme::ui(cx, UiRole::PanelBackground);
-        let mut caret = None;
+        let mut carets = Vec::new();
         let mut max_width = px(0.);
         let folds = &self.model.folds;
         let fold_color = theme::ui(cx, UiRole::TextFaint);
@@ -1500,7 +1526,17 @@ impl EditorView {
                 )
             };
 
-            if line == caret_point.line.get() && !has_selection {
+            let first_cursor = cursors.partition_point(|cursor| cursor.range().end < line_start);
+            let on_line: Vec<&Cursor> = cursors[first_cursor..]
+                .iter()
+                .take_while(|cursor| cursor.range().start <= line_end)
+                .collect();
+            let caret_on_line =
+                |cursor: &Cursor| line_start <= cursor.caret && cursor.caret <= line_end;
+            if on_line
+                .iter()
+                .any(|cursor| caret_on_line(cursor) && cursor.range().is_empty())
+            {
                 let current_line = theme::ui(cx, UiRole::EditorCurrentLine);
                 backgrounds.push(band(bounds.left(), bounds.right(), current_line));
             }
@@ -1565,7 +1601,11 @@ impl EditorView {
                 backgrounds.push(band(x(found.start), x(found.end), color));
                 match_index += 1;
             }
-            if has_selection && selection.start <= line_end && selection.end > line_start {
+            for selection in on_line
+                .iter()
+                .map(|cursor| cursor.range())
+                .filter(|range| !range.is_empty() && range.end > line_start)
+            {
                 let tail = if selection.end > line_end {
                     digit_width
                 } else {
@@ -1578,17 +1618,19 @@ impl EditorView {
                     selection_color,
                 ));
             }
-            if line == caret_point.line.get() && focused {
-                let caret_bounds =
-                    Bounds::new(point(x(self.model.caret()), top), size(px(2.), LINE_HEIGHT));
-                caret = Some(fill(caret_bounds, theme::ui(cx, UiRole::EditorCaret)));
+            if focused {
+                for cursor in on_line.iter().filter(|cursor| caret_on_line(cursor)) {
+                    let caret_bounds =
+                        Bounds::new(point(x(cursor.caret), top), size(px(2.), LINE_HEIGHT));
+                    carets.push(fill(caret_bounds, theme::ui(cx, UiRole::EditorCaret)));
+                }
             }
 
             let bookmark = self
                 .bookmarks
                 .iter()
                 .find(|mark| mark.line == line_index.display_number());
-            let is_caret_line = line == caret_point.line.get();
+            let is_caret_line = on_line.iter().any(|cursor| caret_on_line(cursor));
             let (number, color) = match bookmark {
                 Some(mark) => (
                     mark.mnemonic.map_or("●".to_owned(), String::from),
@@ -1828,7 +1870,7 @@ impl EditorView {
             numbers,
             change_marks,
             backgrounds,
-            caret,
+            carets,
             placeholders,
             sticky,
             sticky_separator,
@@ -1893,7 +1935,7 @@ struct EditorLayout {
     numbers: Vec<(Point<Pixels>, ShapedLine)>,
     change_marks: Vec<PaintQuad>,
     backgrounds: Vec<PaintQuad>,
-    caret: Option<PaintQuad>,
+    carets: Vec<PaintQuad>,
     placeholders: Vec<(Point<Pixels>, ShapedLine)>,
     sticky: Vec<StickyRow>,
     sticky_separator: Option<PaintQuad>,
@@ -1989,7 +2031,7 @@ impl Element for EditorElement {
                     for (origin, placeholder) in &layout.placeholders {
                         paint_line(placeholder, *origin, window, cx);
                     }
-                    if let Some(caret) = layout.caret.take() {
+                    for caret in layout.carets.drain(..) {
                         window.paint_quad(caret);
                     }
                 },
