@@ -21,6 +21,9 @@ pub(super) struct SessionMemory {
     restoring: bool,
     /// Most recent first, for Open Recent.
     pub(super) recent_projects: Vec<PathBuf>,
+    /// The tool window that last had the focus, which Hide Active Tool Window hides from
+    /// anywhere else.
+    pub(super) last_tool_window: Option<super::FocusArea>,
 }
 
 /// Library sources and files of a commit open from virtual paths; they are not the

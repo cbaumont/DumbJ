@@ -28,22 +28,49 @@ impl Workspace {
             Action::DiffToggleIgnoreWhitespace => self.active_diff().is_some() && !popup_open,
             Action::ReloadFromDisk | Action::KeepLocalChanges => !popup_open && conflict(),
             Action::HideActiveToolWindow => {
-                !popup_open
-                    && matches!(
-                        self.focus_area(window, cx),
-                        FocusArea::FindWindow
-                            | FocusArea::HierarchyWindow
-                            | FocusArea::Git
-                            | FocusArea::Tree
-                    )
+                !popup_open && self.tool_window_to_hide(window, cx).is_some()
             }
             _ => return None,
         })
     }
 
-    /// Hides the tool window that has the focus and gives the focus back to the editor.
+    pub(super) fn note_tool_window_focus(&mut self, window: &Window, cx: &App) {
+        let area = self.focus_area(window, cx);
+        if is_tool_window(area) {
+            self.memory.last_tool_window = Some(area);
+        }
+    }
+
+    fn tool_window_state(&self, area: FocusArea) -> Option<ToolWindowState> {
+        match area {
+            FocusArea::FindWindow => self.find_window.as_ref().map(|w| w.state),
+            FocusArea::HierarchyWindow => self.hierarchy_window.as_ref().map(|w| w.state),
+            FocusArea::Git => self.git_window.as_ref().map(|w| w.state),
+            FocusArea::Tree => Some(self.project_window),
+            _ => None,
+        }
+    }
+
+    /// The focused tool window, else the one last focused, else the first one shown.
+    fn tool_window_to_hide(&self, window: &Window, cx: &App) -> Option<FocusArea> {
+        let focused = self.focus_area(window, cx);
+        let shown = |area: &FocusArea| {
+            self.tool_window_state(*area)
+                .is_some_and(ToolWindowState::is_visible)
+        };
+        [focused]
+            .into_iter()
+            .chain(self.memory.last_tool_window)
+            .chain(TOOL_WINDOWS)
+            .filter(|area| is_tool_window(*area))
+            .find(shown)
+    }
+
     fn hide_active_tool_window(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let state = match self.focus_area(window, cx) {
+        let Some(area) = self.tool_window_to_hide(window, cx) else {
+            return;
+        };
+        let state = match area {
             FocusArea::FindWindow => self.find_window.as_mut().map(|w| &mut w.state),
             FocusArea::HierarchyWindow => self.hierarchy_window.as_mut().map(|w| &mut w.state),
             FocusArea::Git => self.git_window.as_mut().map(|w| &mut w.state),
@@ -52,7 +79,9 @@ impl Workspace {
         };
         if let Some(state) = state {
             *state = ToolWindowState::Hidden;
-            self.focus_fallback(window, cx);
+            if area == self.focus_area(window, cx) {
+                self.focus_fallback(window, cx);
+            }
             cx.notify();
         }
     }
@@ -91,4 +120,15 @@ impl Workspace {
         }
         cx.notify();
     }
+}
+
+const TOOL_WINDOWS: [FocusArea; 4] = [
+    FocusArea::FindWindow,
+    FocusArea::HierarchyWindow,
+    FocusArea::Git,
+    FocusArea::Tree,
+];
+
+fn is_tool_window(area: FocusArea) -> bool {
+    TOOL_WINDOWS.contains(&area)
 }
