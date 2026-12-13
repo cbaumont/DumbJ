@@ -1,3 +1,4 @@
+pub mod editorconfig;
 pub mod project_state;
 pub mod recent_projects;
 pub mod review;
