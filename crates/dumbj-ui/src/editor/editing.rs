@@ -4,6 +4,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use dumbj_actions::Action;
+use dumbj_syntax::StatementMove;
 use dumbj_text::disk::{self, FileStamp};
 use dumbj_text::{ByteOffset, ByteRange, Edit, LineIndex, Point as TextPoint};
 use gpui::{
@@ -63,6 +64,8 @@ impl EditorView {
                 | Action::DeleteLine
                 | Action::MoveLineUp
                 | Action::MoveLineDown
+                | Action::MoveStatementUp
+                | Action::MoveStatementDown
                 | Action::ToggleLineComment
         );
         if !is_edit {
@@ -96,6 +99,8 @@ impl EditorView {
             Action::DeleteLine => self.model.delete_line(),
             Action::MoveLineUp => self.model.move_lines(false),
             Action::MoveLineDown => self.model.move_lines(true),
+            Action::MoveStatementUp => self.move_statement(false),
+            Action::MoveStatementDown => self.move_statement(true),
             Action::ToggleLineComment => {
                 match self.language.and_then(dumbj_syntax::Language::line_comment) {
                     Some(prefix) => self.model.toggle_line_comment(prefix),
@@ -106,6 +111,28 @@ impl EditorView {
         };
         self.edited(&edits, cx);
         true
+    }
+
+    fn move_statement(&mut self, down: bool) -> Vec<Edit> {
+        let lines = self.model.selected_lines();
+        let found = match &self.syntax {
+            Some(tree) => tree.statement_move(self.model.buffer(), lines, down),
+            None if self.language.is_some_and(|language| {
+                matches!(
+                    language,
+                    dumbj_syntax::Language::Java | dumbj_syntax::Language::Kotlin
+                )
+            }) =>
+            {
+                StatementMove::None
+            }
+            None => StatementMove::Lines,
+        };
+        match found {
+            StatementMove::Lines => self.model.move_lines(down),
+            StatementMove::None => Vec::new(),
+            StatementMove::Swap { first, second } => self.model.swap_line_blocks(first, second),
+        }
     }
 
     pub(super) fn may_edit(&mut self, cx: &mut Context<Self>) -> bool {

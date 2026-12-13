@@ -122,6 +122,8 @@ pub enum Action {
     DeleteLine,
     MoveLineUp,
     MoveLineDown,
+    MoveStatementUp,
+    MoveStatementDown,
     ToggleLineComment,
     NextChange,
     PreviousChange,
@@ -799,6 +801,18 @@ const REGISTRY: &[ActionInfo] = &[
         Action::MoveLineDown,
         "edit.move-line-down",
         "Move Line Down",
+        Scope::Editor,
+    ),
+    info(
+        Action::MoveStatementUp,
+        "edit.move-statement-up",
+        "Move Statement Up",
+        Scope::Editor,
+    ),
+    info(
+        Action::MoveStatementDown,
+        "edit.move-statement-down",
+        "Move Statement Down",
         Scope::Editor,
     ),
     info(

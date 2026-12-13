@@ -52,6 +52,8 @@ const EDIT: Entries = &[
     Some(Action::DeleteLine),
     Some(Action::MoveLineUp),
     Some(Action::MoveLineDown),
+    Some(Action::MoveStatementUp),
+    Some(Action::MoveStatementDown),
     Some(Action::ToggleLineComment),
 ];
 

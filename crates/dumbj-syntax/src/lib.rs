@@ -3,6 +3,7 @@ mod highlight;
 mod java;
 mod kotlin;
 mod language;
+mod movement;
 mod reference;
 mod structure;
 
@@ -14,6 +15,7 @@ use tree_sitter::{ParseOptions, Parser, Tree};
 
 pub use highlight::{HighlightKind, HighlightSpan};
 pub use language::Language;
+pub use movement::StatementMove;
 pub use reference::{
     Argument, Call, LambdaCall, LocalDefinition, Qualifier, Reference, ReferenceRole,
 };
@@ -32,6 +34,7 @@ pub struct SyntaxTree {
     language: Language,
     tree: Tree,
     buffer_version: u64,
+    parsed_version: u64,
 }
 
 impl SyntaxTree {
@@ -43,6 +46,11 @@ impl SyntaxTree {
     #[must_use]
     pub fn buffer_version(&self) -> u64 {
         self.buffer_version
+    }
+
+    #[must_use]
+    pub fn is_parsed_from(&self, buffer: &Buffer) -> bool {
+        self.parsed_version == buffer.version() && self.buffer_version == buffer.version()
     }
 
     #[must_use]
@@ -105,6 +113,7 @@ fn parse_with(
         language,
         tree,
         buffer_version: buffer.version(),
+        parsed_version: buffer.version(),
     }))
 }
 
