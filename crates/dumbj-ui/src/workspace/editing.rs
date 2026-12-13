@@ -146,7 +146,7 @@ impl Workspace {
 
     pub(super) fn save_all_blocking(&mut self, cx: &mut Context<Self>) {
         for tab in &self.tabs {
-            tab.editor.update(cx, |editor, _| editor.save_blocking());
+            tab.editor.update(cx, EditorView::save_blocking);
         }
     }
 

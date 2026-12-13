@@ -278,6 +278,10 @@ impl EditorView {
         {
             return;
         }
+        let edits = self.model.apply_save_rules();
+        if !edits.is_empty() {
+            self.edited(&edits, cx);
+        }
         self.model.seal_history();
         self.saving = true;
         let (path, buffer, known) = (self.path.clone(), self.model.buffer().clone(), self.stamp);
@@ -317,13 +321,17 @@ impl EditorView {
         .detach();
     }
 
-    pub(crate) fn save_blocking(&mut self) {
+    pub(crate) fn save_blocking(&mut self, cx: &mut Context<Self>) {
         if self.read_only || self.scratch || self.conflict.is_some() || !self.model.is_modified() {
             return;
         }
         if FileStamp::of(&self.path).is_ok_and(|stamp| Some(stamp) != self.stamp) {
             tracing::warn!(path = %self.path.display(), "not saved: the file changed on disk");
             return;
+        }
+        let edits = self.model.apply_save_rules();
+        if !edits.is_empty() {
+            self.edited(&edits, cx);
         }
         match disk::write_atomic(&self.path, self.model.buffer().to_string().as_bytes()) {
             Ok(stamp) => {

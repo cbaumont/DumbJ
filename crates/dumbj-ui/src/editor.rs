@@ -119,6 +119,9 @@ fn load(
             stamp,
         )
     };
+    let editorconfig = stamp
+        .is_some()
+        .then(|| dumbj_settings::editorconfig::for_file(path));
     let degraded = bytes.len() as u64 > MAX_HIGHLIGHT_FILE_BYTES;
     let text = String::from_utf8_lossy(&bytes);
     // A lossy decoding cannot be written back without damaging the file.
@@ -140,7 +143,11 @@ fn load(
         .as_ref()
         .map_or_else(Vec::new, |tree| fold_regions(tree, &buffer));
     Ok(Loaded {
-        format: Format::detect(&buffer),
+        format: editorconfig
+            .iter()
+            .fold(Format::detect(&buffer), |format, config| {
+                format.with_editorconfig(config)
+            }),
         buffer,
         syntax,
         folds,
@@ -1358,7 +1365,8 @@ impl EditorView {
                         BlockTone::Faint | BlockTone::Code => UiRole::TextMuted,
                         BlockTone::Suggestion => UiRole::Success,
                     };
-                    let display = DisplayLine::new(text, MAX_LINE_BYTES);
+                    let display =
+                        DisplayLine::new(text, MAX_LINE_BYTES, self.model.format().tab_width);
                     let shaped = shape(
                         window,
                         display.text.clone(),
@@ -1404,6 +1412,7 @@ impl EditorView {
             let display = DisplayLine::with_inlays(
                 &buffer.line(line_index),
                 MAX_LINE_BYTES,
+                self.model.format().tab_width,
                 &self.inlays_in(line_start, line_end),
             );
             let column = |offset: ByteOffset| {
@@ -1633,7 +1642,11 @@ impl EditorView {
             let top = bounds.top() + LINE_HEIGHT * row as f32;
             let (line_start, line_end) =
                 (buffer.line_start(line_index), buffer.line_end(line_index));
-            let display = DisplayLine::new(&buffer.line(line_index), MAX_LINE_BYTES);
+            let display = DisplayLine::new(
+                &buffer.line(line_index),
+                MAX_LINE_BYTES,
+                self.model.format().tab_width,
+            );
             let spans = self
                 .syntax
                 .as_ref()

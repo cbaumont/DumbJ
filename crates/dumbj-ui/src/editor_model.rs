@@ -1,5 +1,6 @@
 use std::cell::Cell;
 
+use dumbj_settings::editorconfig::{EditorConfig, IndentStyle};
 use dumbj_text::disk::LineEnding;
 use dumbj_text::{
     Buffer, ByteOffset, ByteRange, Carets, Edit, EditKind, History, LineIndex, Point, is_word_char,
@@ -41,6 +42,9 @@ pub(crate) struct EditorModel {
 pub(crate) struct Format {
     pub(crate) line_ending: LineEnding,
     pub(crate) indent: String,
+    pub(crate) tab_width: usize,
+    pub(crate) trim_trailing_whitespace: bool,
+    pub(crate) insert_final_newline: bool,
 }
 
 impl Default for Format {
@@ -48,6 +52,9 @@ impl Default for Format {
         Self {
             line_ending: LineEnding::Lf,
             indent: " ".repeat(TAB_WIDTH),
+            tab_width: TAB_WIDTH,
+            trim_trailing_whitespace: false,
+            insert_final_newline: false,
         }
     }
 }
@@ -74,7 +81,35 @@ impl Format {
         Self {
             line_ending: LineEnding::detect(&sample),
             indent: indent.unwrap_or_else(|| " ".repeat(spaces.unwrap_or(TAB_WIDTH).min(8))),
+            ..Self::default()
         }
+    }
+
+    /// What the file's `.editorconfig` sets wins over what was detected.
+    pub(crate) fn with_editorconfig(mut self, config: &EditorConfig) -> Self {
+        if let Some(width) = config.tab_width {
+            self.tab_width = width;
+        }
+        match config.indent_style {
+            Some(IndentStyle::Tab) => "\t".clone_into(&mut self.indent),
+            Some(IndentStyle::Space) => {
+                self.indent = " ".repeat(config.indent_size.unwrap_or(self.indent.len().max(1)));
+            }
+            None => {
+                if let Some(size) = config
+                    .indent_size
+                    .filter(|_| !self.indent.starts_with('\t'))
+                {
+                    self.indent = " ".repeat(size);
+                }
+            }
+        }
+        if let Some(ending) = config.end_of_line {
+            self.line_ending = ending;
+        }
+        self.trim_trailing_whitespace = config.trim_trailing_whitespace.unwrap_or(false);
+        self.insert_final_newline = config.insert_final_newline.unwrap_or(false);
+        self
     }
 }
 
@@ -247,6 +282,42 @@ impl EditorModel {
         self.history.mark_saved();
         self.saved_text = self.buffer.clone();
         self.same_as_saved.set(None);
+    }
+
+    pub(crate) fn format(&self) -> &Format {
+        &self.format
+    }
+
+    /// The edits `.editorconfig` asks for on save, as one undo step: trailing whitespace
+    /// goes from every line but the caret's, and a missing final line break is added.
+    pub(crate) fn apply_save_rules(&mut self) -> Vec<Edit> {
+        let mut edits: Vec<(ByteRange, String)> = Vec::new();
+        let buffer = &self.buffer;
+        if self.format.insert_final_newline && !buffer.is_empty() {
+            let last = LineIndex(buffer.line_count() - 1);
+            if buffer.line_len(last) > 0 {
+                let end = buffer.len();
+                edits.push((end..end, self.format.line_ending.as_str().to_owned()));
+            }
+        }
+        if self.format.trim_trailing_whitespace {
+            let caret_line = self.caret_point().line.get();
+            for line in (0..buffer.line_count()).rev() {
+                let text = buffer.line(LineIndex(line));
+                let kept = text.trim_end_matches([' ', '\t']).len();
+                if kept < text.len() && line != caret_line {
+                    let start = buffer.line_start(LineIndex(line)).get();
+                    edits.push((
+                        ByteOffset(start + kept)..ByteOffset(start + text.len()),
+                        String::new(),
+                    ));
+                }
+            }
+        }
+        if edits.is_empty() {
+            return Vec::new();
+        }
+        self.replace_many(&edits)
     }
 
     pub(crate) fn seal_history(&mut self) {
@@ -1161,11 +1232,17 @@ pub(crate) struct DisplayLine {
 impl DisplayLine {
     /// At most `max_bytes` are kept, so that a minified file cannot make shaping a
     /// single line arbitrarily slow.
-    pub(crate) fn new(line: &str, max_bytes: usize) -> Self {
-        Self::with_inlays(line, max_bytes, &[])
+    pub(crate) fn new(line: &str, max_bytes: usize, tab_width: usize) -> Self {
+        Self::with_inlays(line, max_bytes, tab_width, &[])
     }
 
-    pub(crate) fn with_inlays(line: &str, max_bytes: usize, inlays: &[(usize, &str)]) -> Self {
+    pub(crate) fn with_inlays(
+        line: &str,
+        max_bytes: usize,
+        tab_width: usize,
+        inlays: &[(usize, &str)],
+    ) -> Self {
+        let tab_width = tab_width.max(1);
         let line = line
             .get(..line.floor_char_boundary(max_bytes))
             .unwrap_or("");
@@ -1175,7 +1252,7 @@ impl DisplayLine {
                 inserts: Vec::new(),
             };
         }
-        let mut text = String::with_capacity(line.len() + TAB_WIDTH);
+        let mut text = String::with_capacity(line.len() + tab_width);
         let mut inserts = Vec::new();
         let mut column = 0;
         let mut pending = inlays.iter().filter(|(at, _)| *at <= line.len()).peekable();
@@ -1194,7 +1271,7 @@ impl DisplayLine {
         for (index, c) in line.char_indices() {
             put_inlays(index, &mut text, &mut column);
             if c == '\t' {
-                let width = TAB_WIDTH - column % TAB_WIDTH;
+                let width = tab_width - column % tab_width;
                 text.extend(std::iter::repeat_n(' ', width));
                 tabs.push(Insert {
                     at: index,
@@ -1532,7 +1609,7 @@ mod tests {
 
     #[test]
     fn display_lines_expand_tabs_to_tab_stops() {
-        let line = DisplayLine::new("\ta\tbc\t", 1000);
+        let line = DisplayLine::new("\ta\tbc\t", 1000, TAB_WIDTH);
         assert_eq!(line.text, "    a   bc  ");
         assert_eq!(line.to_display(0), 0);
         assert_eq!(line.to_display(1), 4);
@@ -1550,18 +1627,19 @@ mod tests {
 
     #[test]
     fn display_lines_without_tabs_are_unchanged_and_long_lines_are_cut() {
-        let line = DisplayLine::new("héllo", 1000);
+        let line = DisplayLine::new("héllo", 1000, TAB_WIDTH);
         assert_eq!(line.text, "héllo");
         assert_eq!(line.to_display(3), 3);
         assert_eq!(line.to_buffer(3), 3);
-        let cut = DisplayLine::new("ééé", 3);
+        let cut = DisplayLine::new("ééé", 3, TAB_WIDTH);
         assert_eq!(cut.text, "é", "cut on a character boundary");
         assert_eq!(cut.to_display(6), 2);
     }
 
     #[test]
     fn inlays_are_drawn_before_their_column_and_map_back_to_it() {
-        let line = DisplayLine::with_inlays("f(1, \tx)", 1000, &[(2, "a: "), (5, "b: ")]);
+        let line =
+            DisplayLine::with_inlays("f(1, \tx)", 1000, TAB_WIDTH, &[(2, "a: "), (5, "b: ")]);
         assert_eq!(line.text, "f(a: 1, b:  x)");
         assert_eq!(
             line.to_display(2),
@@ -1576,7 +1654,7 @@ mod tests {
         }
         let ranges: Vec<_> = line.inlay_ranges().collect();
         assert_eq!(ranges, [2..5, 8..11]);
-        let end = DisplayLine::with_inlays("g()", 1000, &[(3, " : Int")]);
+        let end = DisplayLine::with_inlays("g()", 1000, TAB_WIDTH, &[(3, " : Int")]);
         assert_eq!(end.text, "g() : Int");
         assert_eq!(end.inlay_ranges().next(), Some(3..9));
     }
@@ -1726,6 +1804,7 @@ mod tests {
         model.set_format(Format {
             line_ending: LineEnding::CrLf,
             indent: "\t".to_owned(),
+            ..Format::default()
         });
         model.newline();
         model.indent();
@@ -1880,6 +1959,54 @@ mod tests {
         model.undo();
         assert_eq!(render(&model), "one|");
         assert!(model.is_modified());
+    }
+
+    #[test]
+    fn editorconfig_overrides_the_detected_format() {
+        let detected = Format::detect(&Buffer::new("a\n  b\n"));
+        let config = |style, size, width| EditorConfig {
+            indent_style: style,
+            indent_size: size,
+            tab_width: width,
+            end_of_line: Some(LineEnding::CrLf),
+            trim_trailing_whitespace: Some(true),
+            ..EditorConfig::default()
+        };
+        let spaces =
+            detected
+                .clone()
+                .with_editorconfig(&config(Some(IndentStyle::Space), Some(4), Some(4)));
+        assert_eq!(spaces.indent, "    ");
+        assert_eq!(spaces.line_ending, LineEnding::CrLf);
+        assert!(spaces.trim_trailing_whitespace);
+        assert!(!spaces.insert_final_newline);
+        let tabs =
+            detected
+                .clone()
+                .with_editorconfig(&config(Some(IndentStyle::Tab), Some(8), Some(8)));
+        assert_eq!((tabs.indent.as_str(), tabs.tab_width), ("\t", 8));
+        let size_only = detected.with_editorconfig(&config(None, Some(3), Some(3)));
+        assert_eq!(size_only.indent, "   ");
+    }
+
+    #[test]
+    fn save_rules_trim_and_end_the_file() {
+        let mut model = marked("a  \nb\t|  \n  \nc ");
+        model.set_format(Format {
+            trim_trailing_whitespace: true,
+            insert_final_newline: true,
+            ..Format::default()
+        });
+        model.apply_save_rules();
+        assert_eq!(
+            render(&model),
+            "a\nb\t|  \n\nc\n",
+            "the caret line keeps its spaces"
+        );
+        model.undo();
+        assert_eq!(render(&model), "a  \nb\t|  \n  \nc ", "one undo step");
+        let mut plain = marked("a  |");
+        assert_eq!(plain.apply_save_rules(), [], "nothing without the settings");
     }
 
     #[test]
