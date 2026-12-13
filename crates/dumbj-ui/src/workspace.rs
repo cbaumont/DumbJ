@@ -1835,7 +1835,7 @@ impl Workspace {
         if let Some(menu) = &self.menus.open {
             Some(self.render_menu(menu, cx).into_any_element())
         } else if let Some(peek) = &self.smart.peek {
-            Some(Self::render_peek(peek, cx).into_any_element())
+            Some(self.render_peek(peek, cx))
         } else if let Some(chooser) = &self.chooser {
             Some(Self::render_chooser(chooser, cx).into_any_element())
         } else if let Some(search) = &self.search {

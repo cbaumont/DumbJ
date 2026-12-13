@@ -1,7 +1,7 @@
 use dumbj_settings::UiRole;
 use gpui::{
-    App, Context, Div, InteractiveElement, IntoElement, MouseButton, ParentElement, Pixels, Styled,
-    Window, div, px,
+    App, Context, Div, InteractiveElement, IntoElement, MouseButton, ParentElement, Pixels, Point,
+    Styled, Window, anchored, div, px,
 };
 
 use crate::theme;
@@ -39,6 +39,36 @@ pub(super) fn popup_layer<V: 'static>(
             div()
                 .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                 .child(body),
+        )
+}
+
+/// A popup whose top left corner sits at `origin`, moved back inside the window if it would
+/// cross an edge.
+pub(super) fn anchored_popup_layer<V: 'static>(
+    id: &'static str,
+    origin: Point<Pixels>,
+    on_close: impl Fn(&mut V, &mut Window, &mut Context<V>) + 'static,
+    body: impl IntoElement,
+    cx: &mut Context<V>,
+) -> impl IntoElement {
+    div()
+        .id(id)
+        .absolute()
+        .inset_0()
+        .occlude()
+        .on_mouse_down(
+            MouseButton::Left,
+            cx.listener(move |this, _, window, cx| on_close(this, window, cx)),
+        )
+        .child(
+            anchored()
+                .position(origin)
+                .snap_to_window_with_margin(px(8.))
+                .child(
+                    div()
+                        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                        .child(body),
+                ),
         )
 }
 

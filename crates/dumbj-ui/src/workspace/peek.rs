@@ -7,12 +7,12 @@ use dumbj_settings::UiRole;
 use dumbj_syntax::ReferenceRole;
 use dumbj_text::{Buffer, ByteOffset};
 use gpui::{
-    AppContext, Context, IntoElement, ListHorizontalSizingBehavior, Pixels, ScrollStrategy,
-    UniformListScrollHandle, Window, div, prelude::*, px, uniform_list,
+    AnyElement, AppContext, Context, IntoElement, ListHorizontalSizingBehavior, Pixels,
+    ScrollStrategy, UniformListScrollHandle, Window, div, prelude::*, px, uniform_list,
 };
 
 use super::Workspace;
-use super::popup::{list_height, popup_box, popup_layer};
+use super::popup::{anchored_popup_layer, list_height, popup_box, popup_layer};
 use super::smart_nav::DUMB_AFTER;
 use crate::assets::EDITOR_FONT;
 use crate::theme;
@@ -472,7 +472,7 @@ impl Workspace {
         cx.notify();
     }
 
-    pub(super) fn render_peek(peek: &Peek, cx: &mut Context<Self>) -> impl IntoElement {
+    pub(super) fn render_peek(&self, peek: &Peek, cx: &mut Context<Self>) -> AnyElement {
         let count = peek.lines.len();
         let height = list_height(ROW_HEIGHT, count, VISIBLE_ROWS);
         // The list is as wide as the row it measures, so it measures the longest.
@@ -532,13 +532,20 @@ impl Workspace {
             .overflow_hidden()
             .child(header)
             .child(rows);
-        popup_layer(
-            "peek-layer",
-            140.,
-            |this, window, cx| this.peek_action(Action::Escape, window, cx),
-            popup,
-            cx,
-        )
+        let close = |this: &mut Self, window: &mut Window, cx: &mut Context<Self>| {
+            this.peek_action(Action::Escape, window, cx);
+        };
+        // A change shows under its lines, so they stay in sight.
+        let under_line = peek
+            .change
+            .then(|| self.active_editor()?.read(cx).change_popup_position())
+            .flatten();
+        match under_line {
+            Some(origin) => {
+                anchored_popup_layer("peek-layer", origin, close, popup, cx).into_any_element()
+            }
+            None => popup_layer("peek-layer", 140., close, popup, cx).into_any_element(),
+        }
     }
 }
 

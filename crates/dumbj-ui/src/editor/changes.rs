@@ -5,7 +5,7 @@ use std::time::Duration;
 use dumbj_settings::UiRole;
 use dumbj_text::{ByteOffset, LineIndex};
 use dumbj_vcs::diff::{Hunk, HunkKind, line_hunks, old_text};
-use gpui::{AppContext, Context, Task};
+use gpui::{AppContext, Context, Pixels, Point, Task};
 
 use super::{EditorView, Reveal};
 
@@ -184,6 +184,17 @@ impl EditorView {
         let hunk = hunk_at(&self.changes.hunks, line, line_count)?;
         let old = old_text(self.changes.base.as_ref()?, hunk);
         Some((change_title(hunk), old.lines().map(str::to_owned).collect()))
+    }
+
+    /// Under the last line of the change at the caret, or under the caret's line when that
+    /// one is off screen.
+    pub(crate) fn change_popup_position(&self) -> Option<Point<Pixels>> {
+        let line = self.model.caret_point().line.get();
+        let line_count = self.model.buffer().line_count();
+        let hunk = hunk_at(&self.changes.hunks, line, line_count)?;
+        let last = hunk.new.end.saturating_sub(1).max(line);
+        self.line_popup_position(last)
+            .or_else(|| self.line_popup_position(line))
     }
 
     pub(super) fn go_to_change(&mut self, forward: bool, cx: &mut Context<Self>) {

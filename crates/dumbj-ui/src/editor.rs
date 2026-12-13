@@ -939,6 +939,17 @@ impl EditorView {
         Some(gpui::point(x, y))
     }
 
+    /// Just under `line` where its text starts, if the line is on screen.
+    pub(crate) fn line_popup_position(&self, line: usize) -> Option<Point<Pixels>> {
+        let painted = self.painted.as_ref()?;
+        let row = painted.rows.iter().enumerate().position(|(row, &shown)| {
+            shown == line && painted.blocks.get(row).is_some_and(Option::is_none)
+        })?;
+        #[expect(clippy::cast_precision_loss, reason = "a row on screen")]
+        let y = painted.first_line_top + LINE_HEIGHT * (row + 1) as f32;
+        Some(gpui::point(painted.gutter_right, y))
+    }
+
     fn block_at(&self, position: Point<Pixels>) -> Option<usize> {
         let painted = self.painted.as_ref()?;
         let rows = ((position.y - painted.first_line_top) / LINE_HEIGHT).floor();
