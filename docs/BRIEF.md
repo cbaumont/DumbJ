@@ -52,7 +52,7 @@ The stack is **Rust + GPUI, native desktop**, with these components:
 - [x] Review tool window — the changed files of a local review as a folder tree (Alt+0); Pull Requests has its own (Alt+8)
 - [~] Hierarchy tool window — below the editor; no docking choice
 - [x] Menu bar — File, Edit, View, Navigate, Git, Review: every window action with its shortcut; Main Menu (Alt+Backslash) and Context Menu (Menu key) open them from the keyboard
-- [x] Hide all tool windows
+- [x] Hide all tool windows, and the active one (Shift+Escape, from anywhere)
 - [x] Catppuccin Mocha as the default theme, with the official `catppuccin/palette` values exactly, syntax colours following Catppuccin's style guide and editor ports, and the palette mapped onto every UI surface (diff: added green, removed red, modified blue/yellow; blame age gradient; read vs write usages), checking contrast in diffs and popups. Themes are data files (a palette plus a role mapping), credited in `THIRD_PARTY_LICENSES`
 - [x] Catppuccin Latte as the light theme, following the system dark/light setting by default — `theme = "system"` (the default) follows the desktop's dark/light setting live; `catppuccin-mocha` and `catppuccin-latte` pin one
 - [~] JetBrains Mono bundled (OFL), with ligatures on/off, line height and size settings — bundled, ligatures off; no font settings
