@@ -1,5 +1,6 @@
 mod buffer;
 pub mod disk;
+pub mod encoding;
 mod history;
 mod position;
 pub mod search;
