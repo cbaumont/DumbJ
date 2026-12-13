@@ -12,7 +12,8 @@ use dumbj_index::{
 };
 use dumbj_settings::UiRole;
 use dumbj_syntax::{HighlightSpan, Language, SyntaxTree};
-use dumbj_text::disk::FileStamp;
+use dumbj_text::disk::{FileStamp, LineEnding};
+use dumbj_text::encoding::TextEncoding;
 use dumbj_text::search::{self, SearchOptions};
 use dumbj_text::{Buffer, ByteOffset, ByteRange, LineIndex, Point as TextPoint};
 use gpui::{
@@ -72,7 +73,9 @@ struct Loaded {
     syntax: Option<SyntaxTree>,
     folds: Vec<FoldRegion>,
     format: Format,
-    /// `None` for files that cannot be saved: library sources and files that are not UTF-8.
+    encoding: TextEncoding,
+    /// `None` for files that cannot be saved: library sources and files whose text does
+    /// not encode back to the same bytes.
     stamp: Option<FileStamp>,
 }
 
@@ -119,14 +122,18 @@ fn load(
             stamp,
         )
     };
+    let degraded = bytes.len() as u64 > MAX_HIGHLIGHT_FILE_BYTES;
     let editorconfig = stamp
         .is_some()
         .then(|| dumbj_settings::editorconfig::for_file(path));
-    let degraded = bytes.len() as u64 > MAX_HIGHLIGHT_FILE_BYTES;
-    let text = String::from_utf8_lossy(&bytes);
-    // A lossy decoding cannot be written back without damaging the file.
-    let stamp = stamp.filter(|_| matches!(text, std::borrow::Cow::Borrowed(_)));
-    let buffer = Buffer::new(&text);
+    let declared = editorconfig
+        .as_ref()
+        .and_then(|config| config.charset.as_deref())
+        .and_then(TextEncoding::from_charset);
+    let decoded = TextEncoding::decode(&bytes, declared);
+    // Text that does not encode back to the same bytes cannot be saved without damage.
+    let stamp = stamp.filter(|_| decoded.round_trips);
+    let buffer = Buffer::new(&decoded.text);
     let syntax = match language.filter(|_| !degraded) {
         Some(language) => {
             match dumbj_syntax::parse(language, &buffer, || cancelled.load(Ordering::Relaxed)) {
@@ -148,6 +155,7 @@ fn load(
             .fold(Format::detect(&buffer), |format, config| {
                 format.with_editorconfig(config)
             }),
+        encoding: decoded.encoding,
         buffer,
         syntax,
         folds,
@@ -289,6 +297,7 @@ pub(crate) struct EditorView {
     saving: bool,
     idle_save: Option<Task<()>>,
     marked: Option<ByteRange>,
+    encoding: TextEncoding,
     reparse_cancel: Arc<AtomicBool>,
     load_cancel: Arc<AtomicBool>,
     load: Task<()>,
@@ -416,6 +425,7 @@ impl EditorView {
                     Ok(loaded) => {
                         this.model = EditorModel::new(loaded.buffer);
                         this.model.set_format(loaded.format);
+                        this.encoding = loaded.encoding;
                         this.read_only = loaded.stamp.is_none();
                         this.stamp = loaded.stamp;
                         this.model.folds.set_regions(loaded.folds);
@@ -484,6 +494,7 @@ impl EditorView {
             saving: false,
             idle_save: None,
             marked: None,
+            encoding: TextEncoding::Utf8,
             reparse_cancel: Arc::default(),
             load_cancel: Arc::default(),
             load: Task::ready(()),
@@ -548,6 +559,22 @@ impl EditorView {
 
     pub(crate) fn language(&self) -> Option<Language> {
         self.language
+    }
+
+    /// The line ending, encoding and indent shown in the status bar, once loaded.
+    pub(crate) fn file_format(&self) -> Option<[String; 3]> {
+        let format = self.model.format();
+        let ending = match format.line_ending {
+            LineEnding::Lf => "LF",
+            LineEnding::CrLf => "CRLF",
+        };
+        let indent = if format.indent.starts_with('\t') {
+            "Tab".to_owned()
+        } else {
+            format!("{} spaces", format.indent.len())
+        };
+        (self.is_ready() && !self.scratch)
+            .then(|| [ending.to_owned(), self.encoding.name().to_owned(), indent])
     }
 
     pub(crate) fn caret_line_column(&self) -> (usize, usize) {

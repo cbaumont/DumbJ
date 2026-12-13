@@ -1778,6 +1778,7 @@ impl Workspace {
             let editor = editor.read(cx);
             let (line, column) = editor.caret_line_column();
             right.push(format!("{line}:{column}"));
+            right.extend(editor.file_format().into_iter().flatten());
             right.push(
                 editor
                     .language()

@@ -52,6 +52,10 @@ impl Workspace {
                 cx.notify();
             }
             EditorEvent::ChangeMarkClicked => self.show_change(cx),
+            EditorEvent::SaveRefused(message) => {
+                self.status_message = Some(message.clone());
+                cx.notify();
+            }
             EditorEvent::Synced => {
                 self.upkeep.saved.push(editor.read(cx).path().to_path_buf());
                 self.schedule_index_refresh(cx);

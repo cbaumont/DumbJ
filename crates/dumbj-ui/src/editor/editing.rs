@@ -6,6 +6,7 @@ use std::time::Duration;
 use dumbj_actions::Action;
 use dumbj_syntax::StatementMove;
 use dumbj_text::disk::{self, FileStamp};
+use dumbj_text::encoding::TextEncoding;
 use dumbj_text::{ByteOffset, ByteRange, Edit, LineIndex, Point as TextPoint};
 use gpui::{
     AppContext, Bounds, ClipboardItem, Context, EntityInputHandler, Pixels, Point, UTF16Selection,
@@ -33,6 +34,8 @@ pub(crate) enum EditorEvent {
     EditingOff,
     /// The change mark in the gutter was clicked; the caret is on its line.
     ChangeMarkClicked,
+    /// A save was refused, for the reason given.
+    SaveRefused(String),
 }
 
 fn utf16_len(text: &str) -> usize {
@@ -284,16 +287,23 @@ impl EditorView {
         }
         self.model.seal_history();
         self.saving = true;
-        let (path, buffer, known) = (self.path.clone(), self.model.buffer().clone(), self.stamp);
+        let bytes = match self.encoding.encode(&self.model.buffer().to_string()) {
+            Ok(bytes) => bytes,
+            Err(error) => {
+                self.saving = false;
+                cx.emit(EditorEvent::SaveRefused(format!("Not saved: {error}")));
+                return;
+            }
+        };
+        let (path, version, known) = (self.path.clone(), self.model.buffer().version(), self.stamp);
         cx.spawn(async move |this, cx| {
-            let version = buffer.version();
             let written = cx
                 .background_spawn(async move {
                     let on_disk = FileStamp::of(&path).ok();
                     if on_disk.is_some() && on_disk != known {
                         return Err(on_disk);
                     }
-                    disk::write_atomic(&path, buffer.to_string().as_bytes()).map_err(|error| {
+                    disk::write_atomic(&path, &bytes).map_err(|error| {
                         tracing::error!(%error, path = %path.display(), "cannot save");
                         None
                     })
@@ -333,7 +343,14 @@ impl EditorView {
         if !edits.is_empty() {
             self.edited(&edits, cx);
         }
-        match disk::write_atomic(&self.path, self.model.buffer().to_string().as_bytes()) {
+        let bytes = match self.encoding.encode(&self.model.buffer().to_string()) {
+            Ok(bytes) => bytes,
+            Err(error) => {
+                tracing::warn!(%error, path = %self.path.display(), "not saved");
+                return;
+            }
+        };
+        match disk::write_atomic(&self.path, &bytes) {
             Ok(stamp) => {
                 self.stamp = Some(stamp);
                 self.model.mark_saved();
@@ -370,14 +387,16 @@ impl EditorView {
         .detach();
     }
 
+    /// A file that no longer decodes in its encoding is left as it is.
     pub(crate) fn reload_from_disk(&mut self, cx: &mut Context<Self>) {
-        let path = self.path.clone();
+        let (path, encoding) = (self.path.clone(), self.encoding);
         cx.spawn(async move |this, cx| {
             let read = cx
                 .background_spawn(async move {
                     let bytes = std::fs::read(&path).ok()?;
                     let stamp = FileStamp::of(&path).ok()?;
-                    Some((String::from_utf8(bytes).ok()?, stamp))
+                    let decoded = TextEncoding::decode(&bytes, Some(encoding));
+                    decoded.round_trips.then_some((decoded.text, stamp))
                 })
                 .await;
             let _ = this.update(cx, |this, cx| {
