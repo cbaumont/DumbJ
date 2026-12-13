@@ -21,6 +21,8 @@ pub enum Action {
     Find,
     FindNext,
     FindPrevious,
+    Replace,
+    ReplaceAll,
     ExtendSelection,
     ShrinkSelection,
     CollapseRegion,
@@ -251,6 +253,13 @@ const REGISTRY: &[ActionInfo] = &[
         Action::FindPrevious,
         "editor.find-previous",
         "Find Previous",
+        Scope::Editor,
+    ),
+    info(Action::Replace, "editor.replace", "Replace…", Scope::Editor),
+    info(
+        Action::ReplaceAll,
+        "editor.replace-all",
+        "Replace All",
         Scope::Editor,
     ),
     info(
@@ -1122,6 +1131,7 @@ impl Action {
         matches!(
             self,
             Self::FindToggleCase
+                | Self::ReplaceAll
                 | Self::FindToggleWords
                 | Self::FindToggleRegex
                 | Self::DiffToggleIgnoreWhitespace

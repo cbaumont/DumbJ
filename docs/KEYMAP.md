@@ -18,6 +18,8 @@ Linux uses the `DumbJ` keymap (IntelliJ's `macOS For All` plus DumbJ's own actio
 | Find… | `editor.find` | `Find` | `Ctrl+F` | `⌘F` |
 | Find Next | `editor.find-next` | `FindNext` | `Ctrl+G` | `⌘G` |
 | Find Previous | `editor.find-previous` | `FindPrevious` | `Alt+Shift+G` | `⇧⌘G` |
+| Replace… | `editor.replace` | `Replace` | `Ctrl+R` | `⌘R` |
+| Replace All | `editor.replace-all` | `DumbJ.ReplaceAll` | `Alt+A` | `⌥⌘A` |
 | Extend Selection | `editor.extend-selection` | `EditorSelectWord` | `Alt+Up` | `⌥Up` |
 | Shrink Selection | `editor.shrink-selection` | `EditorUnSelectWord` | `Alt+Down` | `⌥Down` |
 | Collapse | `editor.fold` | `CollapseRegion` | `Ctrl+Num-` / `Ctrl+-` | `⌘Num-` / `⌘-` |
@@ -171,4 +173,4 @@ Linux uses the `DumbJ` keymap (IntelliJ's `macOS For All` plus DumbJ's own actio
 
 ## Not implemented yet
 
-Required by BRIEF §6.2: `Replace`, `SelectNextOccurrence`, `UnselectPreviousOccurrence`, `SelectAllOccurrences`, `EditorCloneCaretAbove`, `EditorCloneCaretBelow`, `EditorToggleColumnMode`, `JumpToLastWindow`, `Vcs.QuickListPopupAction`, `RecentChanges`.
+Required by BRIEF §6.2: `SelectNextOccurrence`, `UnselectPreviousOccurrence`, `SelectAllOccurrences`, `EditorCloneCaretAbove`, `EditorCloneCaretBelow`, `EditorToggleColumnMode`, `JumpToLastWindow`, `Vcs.QuickListPopupAction`, `RecentChanges`.

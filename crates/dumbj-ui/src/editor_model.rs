@@ -415,6 +415,16 @@ impl EditorModel {
         applied
     }
 
+    /// Replaces each of `ranges`, sorted and not overlapping, with `text`, as one undo step.
+    pub(crate) fn replace_ranges(&mut self, ranges: &[ByteRange], text: &str) -> Vec<Edit> {
+        let edits: Vec<(ByteRange, String)> = ranges
+            .iter()
+            .rev()
+            .map(|range| (range.clone(), text.to_owned()))
+            .collect();
+        self.replace_many(&edits)
+    }
+
     pub(crate) fn insert(&mut self, text: &str) -> Vec<Edit> {
         self.replace_range(self.selection(), text)
     }
@@ -1728,6 +1738,16 @@ mod tests {
             text.insert(selection.start.get(), '[');
         }
         text
+    }
+
+    #[test]
+    fn replacing_ranges_is_one_step() {
+        let mut model = marked("a.b.|c");
+        let dots = [ByteOffset(1)..ByteOffset(2), ByteOffset(3)..ByteOffset(4)];
+        model.replace_ranges(&dots, "::");
+        assert_eq!(render(&model), "a::b::|c");
+        model.undo();
+        assert_eq!(render(&model), "a.b.|c");
     }
 
     #[test]

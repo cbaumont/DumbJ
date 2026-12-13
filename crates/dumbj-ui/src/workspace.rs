@@ -70,6 +70,7 @@ mod overview;
 mod peek;
 mod popup;
 mod pulls;
+mod replace;
 mod review;
 mod review_notes;
 mod review_tree;
@@ -196,6 +197,7 @@ enum FocusArea {
     Compose,
     GotoLine,
     Find,
+    Replace,
     Review,
     Tree,
     Editor,
@@ -228,6 +230,8 @@ pub(crate) struct Workspace {
     note_input: Entity<TextInput>,
     find: Entity<TextInput>,
     find_open: bool,
+    replace_input: Entity<TextInput>,
+    replace_open: bool,
     goto_line: Entity<TextInput>,
     goto_line_open: bool,
     index: Option<std::sync::Arc<dumbj_index::Index>>,
@@ -363,13 +367,18 @@ impl Workspace {
         Self::with_bindings(bindings, style, cx)
     }
 
+    #[expect(
+        clippy::too_many_lines,
+        reason = "initialises every field, one per line"
+    )]
     fn with_bindings(
         bindings: Bindings,
         shortcut_style: ShortcutStyle,
         cx: &mut Context<Self>,
     ) -> Self {
-        let [find, goto_line, search_input] = ["Search", "Line:Column", "Search"]
-            .map(|placeholder| cx.new(|cx| TextInput::new(placeholder, cx)));
+        let [find, goto_line, search_input, replace_input] =
+            ["Search", "Line:Column", "Search", "Replace"]
+                .map(|placeholder| cx.new(|cx| TextInput::new(placeholder, cx)));
         let on_search_changed = cx.subscribe(&search_input, |this, _, _: &TextChanged, cx| {
             this.run_search(cx);
         });
@@ -424,6 +433,8 @@ impl Workspace {
             note_input: cx.new(|cx| TextInput::new("Note", cx)),
             find,
             find_open: false,
+            replace_input,
+            replace_open: false,
             goto_line,
             goto_line_open: false,
             index: None,
@@ -520,6 +531,14 @@ impl Workspace {
             FocusArea::GotoLine
         } else if self.find_open && self.find.read(cx).focus_handle().is_focused(window) {
             FocusArea::Find
+        } else if self.replace_open
+            && self
+                .replace_input
+                .read(cx)
+                .focus_handle()
+                .is_focused(window)
+        {
+            FocusArea::Replace
         } else if find_window_shown && self.find_window_focus.is_focused(window) {
             FocusArea::FindWindow
         } else if self.git_filter_focused(window, cx) {
@@ -779,6 +798,7 @@ impl Workspace {
 
     fn close_find(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.find_open = false;
+        self.replace_open = false;
         if let Some(editor) = self.active_editor() {
             editor.update(cx, |editor, cx| editor.set_search_query("", cx));
         }
@@ -948,6 +968,7 @@ impl Workspace {
             .collect()
     }
 
+    #[expect(clippy::too_many_lines, reason = "one arm per action")]
     fn perform(&mut self, action: Action, window: &mut Window, cx: &mut Context<Self>) {
         tracing::debug!(%action, "perform");
         self.status_message = None;
@@ -1043,6 +1064,8 @@ impl Workspace {
             Action::HideAllToolWindows => self.hide_all_tool_windows(window, cx),
             Action::GotoLine => self.open_goto_line(window, cx),
             Action::Find => self.open_find(window, cx),
+            Action::Replace => self.open_replace(window, cx),
+            Action::ReplaceAll => self.replace_all(cx),
             Action::FindNext
             | Action::FindPrevious
             | Action::NextMethod
@@ -1127,6 +1150,7 @@ impl Workspace {
         let query = self.find.read(cx).text().to_owned();
         editor.update(cx, |editor, cx| editor.set_search_query(&query, cx));
         self.find_open = true;
+        self.replace_open = false;
         let handle = self.find.read(cx).focus_handle().clone();
         window.focus(&handle, cx);
         cx.notify();
@@ -1163,8 +1187,18 @@ impl Workspace {
             FocusArea::Find => match action {
                 Action::Enter => self.perform(Action::FindNext, window, cx),
                 Action::Escape => self.close_find(window, cx),
+                Action::Tab if self.replace_open => self.focus_replace(window, cx),
                 _ => {
                     self.find
+                        .update(cx, |input, cx| input.handle_action(action, window, cx));
+                }
+            },
+            FocusArea::Replace => match action {
+                Action::Enter => self.replace_current(cx),
+                Action::Escape => self.close_find(window, cx),
+                Action::Tab | Action::Unindent => self.focus_find(window, cx),
+                _ => {
+                    self.replace_input
                         .update(cx, |input, cx| input.handle_action(action, window, cx));
                 }
             },
@@ -1676,7 +1710,12 @@ impl Workspace {
             .then(|| Self::render_conflict_bar(&tab.editor, cx).into_any_element());
         let find_bar = self
             .find_open
-            .then(|| self.render_find_bar(&tab.editor, cx));
+            .then(|| self.render_find_bar(&tab.editor, cx).into_any_element());
+        let replace_row = if self.find_open && self.replace_open {
+            Some(self.render_replace_row(cx).into_any_element())
+        } else {
+            None
+        };
         div()
             .flex_1()
             .min_w_0()
@@ -1684,6 +1723,7 @@ impl Workspace {
             .flex_col()
             .child(tab_bar)
             .children(find_bar)
+            .children(replace_row)
             .children(conflict_bar)
             .child(div().flex_1().min_h_0().child(match &tab.diff {
                 Some(diff) => Self::render_diff(tab, diff, cx).into_any_element(),

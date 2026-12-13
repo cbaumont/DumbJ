@@ -894,6 +894,37 @@ impl EditorView {
         }
     }
 
+    /// Replaces the selected match and selects the next one; without a selected match it
+    /// only selects the next one. Returns whether text was replaced.
+    pub(crate) fn replace_current(&mut self, replacement: &str, cx: &mut Context<Self>) -> bool {
+        let selection = self.model.selection();
+        if !self.search.matches.contains(&selection) {
+            self.find_next(true, cx);
+            return false;
+        }
+        if !self.may_edit(cx) {
+            return false;
+        }
+        self.marked = None;
+        let edits = self.model.replace_ranges(&[selection], replacement);
+        self.edited(&edits, cx);
+        let query = self.search.query.clone();
+        self.run_search(&query, true, cx);
+        true
+    }
+
+    /// Replaces every match as one undo step and returns how many there were.
+    pub(crate) fn replace_all(&mut self, replacement: &str, cx: &mut Context<Self>) -> usize {
+        let matches = self.search.matches.clone();
+        if matches.is_empty() || !self.may_edit(cx) {
+            return 0;
+        }
+        self.marked = None;
+        let edits = self.model.replace_ranges(&matches, replacement);
+        self.edited(&edits, cx);
+        matches.len()
+    }
+
     pub(crate) fn find_next(&mut self, forward: bool, cx: &mut Context<Self>) {
         let selection = self.model.selection();
         let matches = &self.search.matches;

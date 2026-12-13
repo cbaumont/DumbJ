@@ -25,6 +25,7 @@ impl Workspace {
             Action::FindToggleCase | Action::FindToggleWords | Action::FindToggleRegex => {
                 self.find_in_files.is_some()
             }
+            Action::ReplaceAll => self.replace_open && self.find_open && self.active.is_some(),
             Action::DiffToggleIgnoreWhitespace => self.active_diff().is_some() && !popup_open,
             Action::ReloadFromDisk | Action::KeepLocalChanges => !popup_open && conflict(),
             Action::HideActiveToolWindow => {

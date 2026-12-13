@@ -46,6 +46,8 @@ const EDIT: Entries = &[
     Some(Action::Find),
     Some(Action::FindNext),
     Some(Action::FindPrevious),
+    Some(Action::Replace),
+    Some(Action::ReplaceAll),
     Some(Action::FindInPath),
     None,
     Some(Action::DuplicateLine),
