@@ -95,6 +95,7 @@ impl Workspace {
     ) {
         match action {
             Action::HideActiveToolWindow => self.hide_active_tool_window(window, cx),
+            Action::ReplaceAll => self.replace_all(cx),
             Action::FindToggleCase => self.toggle_find_option(|t| t.match_case = !t.match_case, cx),
             Action::FindToggleWords => {
                 self.toggle_find_option(|t| t.whole_word = !t.whole_word, cx);

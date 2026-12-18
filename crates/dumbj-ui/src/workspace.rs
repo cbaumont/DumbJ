@@ -1065,7 +1065,6 @@ impl Workspace {
             Action::GotoLine => self.open_goto_line(window, cx),
             Action::Find => self.open_find(window, cx),
             Action::Replace => self.open_replace(window, cx),
-            Action::ReplaceAll => self.replace_all(cx),
             Action::FindNext
             | Action::FindPrevious
             | Action::NextMethod
