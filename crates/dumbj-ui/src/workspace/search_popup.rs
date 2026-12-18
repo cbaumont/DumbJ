@@ -24,6 +24,10 @@ use crate::theme;
 const ROW_HEIGHT: f32 = 26.;
 const MAX_RESULTS: usize = 80;
 const MAX_VISIBLE_ROWS: usize = 14;
+/// How many runnable actions the All tab adds, and after how many project results, so
+/// that both show without scrolling, as IntelliJ's grouped All tab does.
+const ALL_TAB_ACTIONS: usize = 5;
+const ALL_TAB_ACTIONS_AFTER: usize = 8;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum SearchMode {
@@ -332,6 +336,21 @@ fn action_rows(
     scored.into_iter().map(|(_, _, row)| row).collect()
 }
 
+/// The All tab's rows: the project results with the best runnable actions among them.
+fn with_actions(mut project: Vec<Row>, actions: Vec<Row>) -> Vec<Row> {
+    let actions = actions
+        .into_iter()
+        .filter(|row| row.target.usable())
+        .take(ALL_TAB_ACTIONS)
+        .map(|row| Row {
+            kind: "action",
+            ..row
+        });
+    let at = project.len().min(ALL_TAB_ACTIONS_AFTER);
+    project.splice(at..at, actions);
+    project
+}
+
 fn find_rows(
     index: &Index,
     mode: SearchMode,
@@ -475,11 +494,28 @@ impl Workspace {
             }
             _ => {}
         }
-        let (Some(index), Some(popup)) = (self.active_index(cx), self.search.as_mut()) else {
+        let query = self.search_input.read(cx).text().to_owned();
+        let actions = match self.search.as_ref() {
+            Some(popup)
+                if popup.mode == SearchMode::Project(SearchScope::All)
+                    && !query.trim().is_empty() =>
+            {
+                action_rows(&popup.enabled, |action| self.shortcut(action), &query)
+            }
+            _ => Vec::new(),
+        };
+        let index = self.active_index(cx);
+        let Some(popup) = self.search.as_mut() else {
+            return;
+        };
+        let Some(index) = index else {
+            popup.rows = with_actions(Vec::new(), actions);
+            popup.selected = 0;
+            cx.notify();
             return;
         };
         let cancel = popup.cancel.renew();
-        let (mode, query) = (popup.mode, self.search_input.read(cx).text().to_owned());
+        let mode = popup.mode;
         let task = cx.spawn(async move |this, cx| {
             let flag = cancel.clone();
             let rows = cx
@@ -493,7 +529,7 @@ impl Workspace {
                 else {
                     return;
                 };
-                popup.rows = rows.unwrap_or_default();
+                popup.rows = with_actions(rows.unwrap_or_default(), actions);
                 popup.selected = 0;
                 popup.scroll.scroll_to_item(0, ScrollStrategy::Top);
                 cx.notify();
@@ -868,6 +904,20 @@ mod tests {
     }
 
     #[test]
+    fn the_all_tab_adds_runnable_actions_after_the_first_results() {
+        let project = rows_of(SearchMode::Project(SearchScope::All), "").len();
+        let actions = action_rows(&[Action::GotoLine], |_| None, "go");
+        let all: Vec<String> =
+            with_actions(rows_of(SearchMode::Project(SearchScope::All), ""), actions)
+                .iter()
+                .map(|row| format!("{} {}", row.kind, row.name))
+                .collect();
+        let at = project.min(ALL_TAB_ACTIONS_AFTER);
+        assert_eq!(all[at], "action Go to Line:Column…");
+        assert_eq!(all.len(), project + 1);
+    }
+
+    #[test]
     fn actions_leave_out_caret_keys_and_find_action_itself() {
         assert!(
             actions(&[], "Move Caret Up")
@@ -881,9 +931,12 @@ mod tests {
         );
     }
 
+    fn rows_of(mode: SearchMode, query: &str) -> Vec<Row> {
+        find_rows(&index(), mode, query, &AtomicBool::new(false)).unwrap_or_default()
+    }
+
     fn rows(mode: SearchMode, query: &str) -> Vec<String> {
-        find_rows(&index(), mode, query, &AtomicBool::new(false))
-            .unwrap_or_default()
+        rows_of(mode, query)
             .iter()
             .map(|row| {
                 format!(
