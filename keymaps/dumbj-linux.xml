@@ -93,6 +93,10 @@
   <action id="EditorCloneCaretBelow">
     <keyboard-shortcut first-keystroke="alt shift PAGE_DOWN"/>
   </action>
+  <action id="EditorToggleColumnMode">
+    <keyboard-shortcut first-keystroke="control alt shift 8"/>
+    <keyboard-gesture-shortcut keystroke="alt ALT" modifier="dblClick"/>
+  </action>
   <action id="DumbJ.ReplaceAll">
     <keyboard-shortcut first-keystroke="alt A"/>
   </action>

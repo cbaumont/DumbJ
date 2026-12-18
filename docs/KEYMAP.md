@@ -131,7 +131,7 @@ Linux uses the `DumbJ` keymap (IntelliJ's `macOS For All` plus DumbJ's own actio
 | Clone Caret Above | `edit.clone-caret-above` | `EditorCloneCaretAbove` | `Alt+Shift+PgUp` | `⌥⇧⌘Up` |
 | Clone Caret Below | `edit.clone-caret-below` | `EditorCloneCaretBelow` | `Alt+Shift+PgDn` | `⌥⇧⌘Down` |
 | Add or Remove Caret | `edit.add-or-remove-caret` | `EditorAddOrRemoveCaret` | `Alt+Shift+Click` | `⌥⇧Click` |
-| Column Selection Mode | `edit.toggle-column-mode` | `EditorToggleColumnMode` | `Ctrl+Alt+Shift+8` | `⇧⌘8` |
+| Column Selection Mode | `edit.toggle-column-mode` | `EditorToggleColumnMode` | `Ctrl+Alt+Shift+8` / `Alt Alt` | `⇧⌘8` / `⇧⌘Num*` / `Option Option` |
 | Next Change | `vcs.next-change` | `VcsShowNextChangeMarker` | `Ctrl+Alt+Shift+Down` / `Alt+Shift+PgDn` | `⌃⌥⇧Down` |
 | Previous Change | `vcs.previous-change` | `VcsShowPrevChangeMarker` | `Ctrl+Alt+Shift+Up` / `Alt+Shift+PgUp` | `⌃⌥⇧Up` |
 | Rollback Lines | `vcs.rollback-lines` | `Vcs.RollbackChangedLines` | `Ctrl+Alt+Z` | `⌥⌘Z` |
