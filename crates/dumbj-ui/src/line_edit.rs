@@ -154,12 +154,16 @@ impl LineEdit {
     }
 
     pub(crate) fn delete(&mut self, forward: bool) -> bool {
+        self.delete_to(if forward {
+            LineMotion::Right
+        } else {
+            LineMotion::Left
+        })
+    }
+
+    /// Deletes the selection, or else the text between the caret and where `motion` goes.
+    pub(crate) fn delete_to(&mut self, motion: LineMotion) -> bool {
         if self.selection().is_empty() {
-            let motion = if forward {
-                LineMotion::Right
-            } else {
-                LineMotion::Left
-            };
             self.caret = self.target(motion);
         }
         let changed = !self.selection().is_empty();
@@ -194,6 +198,16 @@ mod tests {
         let mut edit = LineEdit::default();
         edit.set_text(text, false);
         edit
+    }
+
+    #[test]
+    fn whole_words_are_deleted() {
+        let mut e = edit("foo bar.baz");
+        e.move_to(8, false);
+        assert!(e.delete_to(LineMotion::WordLeft));
+        assert_eq!(e.text(), "foo baz");
+        assert!(e.delete_to(LineMotion::WordRight));
+        assert_eq!(e.text(), "foo ");
     }
 
     #[test]

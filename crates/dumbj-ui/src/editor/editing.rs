@@ -57,6 +57,8 @@ impl EditorView {
             action,
             Action::Backspace
                 | Action::Delete
+                | Action::DeleteToWordStart
+                | Action::DeleteToWordEnd
                 | Action::Enter
                 | Action::Tab
                 | Action::Unindent
@@ -86,6 +88,8 @@ impl EditorView {
         let edits = match action {
             Action::Backspace => self.model.each_caret(|m| m.backspace(pairs)),
             Action::Delete => self.model.each_caret(EditorModel::delete_forward),
+            Action::DeleteToWordStart => self.model.each_caret(|m| m.delete_word(false)),
+            Action::DeleteToWordEnd => self.model.each_caret(|m| m.delete_word(true)),
             Action::Enter => self.model.each_caret(EditorModel::newline),
             Action::Tab => self.model.each_caret(EditorModel::indent),
             Action::Unindent => self.model.each_caret(EditorModel::unindent),

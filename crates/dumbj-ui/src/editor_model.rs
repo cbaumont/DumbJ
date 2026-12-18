@@ -466,6 +466,22 @@ impl EditorModel {
         edits
     }
 
+    /// Deletes the selection, or else up to the start or end of the word, as Alt+Backspace
+    /// does in IDEA; at a line's start or end it joins lines.
+    pub(crate) fn delete_word(&mut self, forward: bool) -> Vec<Edit> {
+        if self.has_selection() {
+            return self.delete_selection();
+        }
+        let target = if forward {
+            self.word_right()
+        } else {
+            self.word_left()
+        };
+        let range = self.caret.min(target)..self.caret.max(target);
+        let start = range.start;
+        self.replace(range, "", EditKind::Other, start..start)
+    }
+
     pub(crate) fn delete_selection(&mut self) -> Vec<Edit> {
         let range = self.selection();
         if range.is_empty() {
@@ -1813,6 +1829,20 @@ mod tests {
         model.type_char('(', PAIRS);
         model.undo();
         assert_eq!(render(&model), "f|", "one undo step");
+    }
+
+    #[test]
+    fn words_are_deleted_up_to_their_start_or_end() {
+        assert_eq!(
+            edited("foo bar.|baz", |m| drop(m.delete_word(false))),
+            "foo |baz"
+        );
+        assert_eq!(
+            edited("foo |bar baz", |m| drop(m.delete_word(true))),
+            "foo | baz"
+        );
+        assert_eq!(edited("a\n|b", |m| drop(m.delete_word(false))), "a|b");
+        assert_eq!(edited("[foo] bar", |m| drop(m.delete_word(false))), "| bar");
     }
 
     #[test]

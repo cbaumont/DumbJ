@@ -98,6 +98,16 @@ impl TextInput {
                     Self::changed(window, cx);
                 }
             }
+            Action::DeleteToWordStart | Action::DeleteToWordEnd => {
+                let motion = if action == Action::DeleteToWordStart {
+                    LineMotion::WordLeft
+                } else {
+                    LineMotion::WordRight
+                };
+                if self.edit.delete_to(motion) {
+                    Self::changed(window, cx);
+                }
+            }
             Action::Copy | Action::Cut => {
                 let selected = self.edit.selected_text().to_owned();
                 if !selected.is_empty() {

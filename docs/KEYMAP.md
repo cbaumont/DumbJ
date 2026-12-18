@@ -112,6 +112,8 @@ Linux uses the `DumbJ` keymap (IntelliJ's `macOS For All` plus DumbJ's own actio
 | Paste | `text.paste` | `$Paste` | `Ctrl+V` / `Shift+Insert` | `⌘V` / `⇧Insert` |
 | Backspace | `text.backspace` | `EditorBackSpace` | `Backspace` / `Shift+Backspace` | `Backspace` / `⇧Backspace` |
 | Delete | `text.delete` | `EditorDelete` | `Delete` | `Delete` |
+| Delete to Word Start | `text.delete-to-word-start` | `EditorDeleteToWordStart` | `Alt+Backspace` | `⌥Backspace` |
+| Delete to Word End | `text.delete-to-word-end` | `EditorDeleteToWordEnd` | `Alt+Delete` | `⌥Delete` |
 | Tab | `text.tab` | `EditorTab` | `Tab` | `Tab` |
 | Enter | `text.enter` | `EditorEnter` | `Enter` | `Enter` |
 | Unindent | `edit.unindent` | `EditorUnindentSelection` | `Shift+Tab` | `⇧Tab` |
