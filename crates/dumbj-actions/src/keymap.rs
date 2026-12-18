@@ -7,7 +7,7 @@ use std::collections::BTreeMap;
 
 use thiserror::Error;
 
-use crate::keystroke::{KeyStroke, Shortcut, parse_double_modifier};
+use crate::keystroke::{KeyStroke, Shortcut, parse_double_modifier, parse_double_modifier_key};
 
 #[derive(Debug, Error)]
 pub enum KeymapError {
@@ -131,9 +131,15 @@ fn parse_shortcut(node: roxmltree::Node<'_, '_>) -> Result<Shortcut, String> {
             let keystroke = attribute("keystroke")?;
             let modifier = attribute("modifier")?;
             let double = modifier.eq_ignore_ascii_case("dblClick");
-            Ok(match parse_double_modifier(keystroke).filter(|_| double) {
+            if !double {
+                return Ok(Shortcut::Unsupported(format!("{modifier} {keystroke}")));
+            }
+            Ok(match parse_double_modifier(keystroke) {
                 Some(modifier) => Shortcut::DoubleModifier(modifier),
-                None => Shortcut::Unsupported(format!("{modifier} {keystroke}")),
+                None => parse_double_modifier_key(keystroke).map_or_else(
+                    || Shortcut::Unsupported(format!("{modifier} {keystroke}")),
+                    Shortcut::DoubleModifierKey,
+                ),
             })
         }
         "mouse-shortcut" => {
@@ -162,6 +168,7 @@ fn swap_ctrl_and_meta(shortcut: &mut Shortcut) {
             swap(first);
             second.as_mut().map(swap);
         }
+        Shortcut::DoubleModifierKey(stroke) => swap(stroke),
         Shortcut::Mouse(stroke) => {
             std::mem::swap(&mut stroke.modifiers.ctrl, &mut stroke.modifiers.meta);
         }

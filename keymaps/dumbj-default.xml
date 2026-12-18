@@ -89,9 +89,11 @@
   </action>
   <action id="EditorCloneCaretAbove">
     <keyboard-shortcut first-keystroke="alt shift PAGE_UP"/>
+    <keyboard-gesture-shortcut keystroke="alt UP" modifier="dblClick"/>
   </action>
   <action id="EditorCloneCaretBelow">
     <keyboard-shortcut first-keystroke="alt shift PAGE_DOWN"/>
+    <keyboard-gesture-shortcut keystroke="alt DOWN" modifier="dblClick"/>
   </action>
   <action id="EditorToggleColumnMode">
     <keyboard-shortcut first-keystroke="alt shift INSERT"/>

@@ -2,7 +2,7 @@ use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
 use crate::bindings::Bindings;
-use crate::keystroke::{KeyStroke, Modifier, Modifiers, MouseStroke, Shortcut};
+use crate::keystroke::{KeyStroke, Modifier, Modifiers, MouseStroke, Shortcut, lone_modifier};
 use crate::registry::Action;
 
 /// The longest gap allowed between each press and release of a double-tapped modifier.
@@ -24,6 +24,8 @@ enum TapState {
     FirstDown(Modifier, Instant),
     FirstUp(Modifier, Instant),
     SecondDown(Modifier, Instant),
+    /// A key ran a `DoubleModifierKey` action while the second press is still down.
+    Holding(Modifier),
 }
 
 /// Several actions may share a shortcut, as in IntelliJ. The caller supplies an `enabled`
@@ -33,6 +35,7 @@ pub struct KeyDispatcher {
     single: HashMap<KeyStroke, Vec<Action>>,
     chords: HashMap<KeyStroke, HashMap<KeyStroke, Vec<Action>>>,
     double_modifier: HashMap<Modifier, Vec<Action>>,
+    double_modifier_key: HashMap<KeyStroke, Vec<Action>>,
     mouse: HashMap<MouseStroke, Vec<Action>>,
     pending_chord: Option<KeyStroke>,
     tap: TapState,
@@ -44,6 +47,7 @@ impl KeyDispatcher {
         let mut single: HashMap<_, Vec<_>> = HashMap::new();
         let mut chords: HashMap<_, HashMap<_, Vec<_>>> = HashMap::new();
         let mut double_modifier: HashMap<_, Vec<_>> = HashMap::new();
+        let mut double_modifier_key: HashMap<_, Vec<_>> = HashMap::new();
         let mut mouse: HashMap<_, Vec<_>> = HashMap::new();
         // `Bindings::iter` is ordered by action, which keeps candidate lists deterministic.
         for (action, shortcuts) in bindings.iter() {
@@ -69,6 +73,9 @@ impl KeyDispatcher {
                     Shortcut::DoubleModifier(modifier) => {
                         double_modifier.entry(*modifier).or_default().push(action);
                     }
+                    Shortcut::DoubleModifierKey(stroke) => {
+                        double_modifier_key.entry(*stroke).or_default().push(action);
+                    }
                     Shortcut::Mouse(stroke) => mouse.entry(*stroke).or_default().push(action),
                     Shortcut::Unsupported(_) => {}
                 }
@@ -78,6 +85,7 @@ impl KeyDispatcher {
             single,
             chords,
             double_modifier,
+            double_modifier_key,
             mouse,
             pending_chord: None,
             tap: TapState::Idle,
@@ -90,9 +98,21 @@ impl KeyDispatcher {
     }
 
     pub fn key_down(&mut self, stroke: KeyStroke, enabled: impl Fn(Action) -> bool) -> Dispatch {
+        let held = match self.tap {
+            TapState::SecondDown(modifier, _) | TapState::Holding(modifier) => Some(modifier),
+            _ => None,
+        };
         self.tap = TapState::Idle;
         let first_enabled =
             |actions: Option<&Vec<Action>>| actions?.iter().copied().find(|a| enabled(*a));
+
+        if let Some(modifier) = held.filter(|m| lone_modifier(stroke.modifiers) == Some(*m))
+            && let Some(action) = first_enabled(self.double_modifier_key.get(&stroke))
+        {
+            self.pending_chord = None;
+            self.tap = TapState::Holding(modifier);
+            return Dispatch::Action(action);
+        }
 
         if let Some(first) = self.pending_chord.take() {
             let seconds = self.chords.get(&first);
@@ -154,6 +174,9 @@ impl KeyDispatcher {
             TapState::SecondDown(modifier, at) if modifiers.is_empty() && in_time(at) => {
                 (TapState::Idle, Some(modifier))
             }
+            TapState::Holding(modifier) if lone == Some(modifier) => {
+                (TapState::Holding(modifier), None)
+            }
             _ => (restart, None),
         };
         self.tap = next;
@@ -165,17 +188,6 @@ impl KeyDispatcher {
             .copied()
             .find(|action| enabled(*action))
     }
-}
-
-fn lone_modifier(modifiers: Modifiers) -> Option<Modifier> {
-    [
-        Modifier::Ctrl,
-        Modifier::Alt,
-        Modifier::Shift,
-        Modifier::Meta,
-    ]
-    .into_iter()
-    .find(|modifier| modifiers == Modifiers::only(*modifier))
 }
 
 #[cfg(test)]
@@ -193,11 +205,13 @@ mod tests {
                      <action id="B"><keyboard-shortcut first-keystroke="control W"/></action>
                      <action id="C"><keyboard-shortcut first-keystroke="control K" second-keystroke="control C"/></action>
                      <action id="D"><keyboard-gesture-shortcut keystroke="shift SHIFT" modifier="dblClick"/></action>
+                     <action id="E"><keyboard-gesture-shortcut keystroke="control UP" modifier="dblClick"/></action>
+                     <action id="F"><keyboard-shortcut first-keystroke="control UP"/></action>
                    </keymap>"#,
             )
             .unwrap();
         let map = ActionIdMap::parse(
-            "[actions]\nA = \"tabs.close\"\nB = \"editor.extend-selection\"\nC = \"editor.find\"\nD = \"editor.goto-line\"\n",
+            "[actions]\nA = \"tabs.close\"\nB = \"editor.extend-selection\"\nC = \"editor.find\"\nD = \"editor.goto-line\"\nE = \"edit.clone-caret-above\"\nF = \"text.move-up\"\n",
         )
         .unwrap();
         KeyDispatcher::new(&Bindings::new(&library.resolve("k").unwrap(), &map))
@@ -267,6 +281,29 @@ mod tests {
             Dispatch::Unhandled,
             "a chord with no enabled action does not swallow its first stroke"
         );
+    }
+
+    #[test]
+    fn a_key_after_a_tap_and_a_held_press_runs_the_gesture() {
+        let mut d = dispatcher();
+        let up = stroke("control UP");
+        let start = Instant::now();
+        let at = |ms| start + Duration::from_millis(ms);
+        assert_eq!(d.key_down(up, all), Dispatch::Action(Action::MoveUp));
+        d.modifiers_changed(CTRL, at(0), all);
+        d.modifiers_changed(Modifiers::NONE, at(100), all);
+        d.modifiers_changed(CTRL, at(200), all);
+        assert_eq!(
+            d.key_down(up, all),
+            Dispatch::Action(Action::CloneCaretAbove)
+        );
+        assert_eq!(
+            d.key_down(up, all),
+            Dispatch::Action(Action::CloneCaretAbove)
+        );
+        assert_eq!(d.modifiers_changed(Modifiers::NONE, at(2000), all), None);
+        d.modifiers_changed(CTRL, at(3000), all);
+        assert_eq!(d.key_down(up, all), Dispatch::Action(Action::MoveUp));
     }
 
     #[test]

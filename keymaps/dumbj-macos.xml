@@ -89,9 +89,11 @@
   </action>
   <action id="EditorCloneCaretAbove">
     <keyboard-shortcut first-keystroke="meta alt shift UP"/>
+    <keyboard-gesture-shortcut keystroke="alt UP" modifier="dblClick"/>
   </action>
   <action id="EditorCloneCaretBelow">
     <keyboard-shortcut first-keystroke="meta alt shift DOWN"/>
+    <keyboard-gesture-shortcut keystroke="alt DOWN" modifier="dblClick"/>
   </action>
   <action id="EditorToggleColumnMode">
     <keyboard-shortcut first-keystroke="shift meta 8"/>

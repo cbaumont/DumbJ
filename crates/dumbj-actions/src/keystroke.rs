@@ -284,6 +284,35 @@ fn is_modifier_key_name(name: &str) -> bool {
 
 /// Parses the `keystroke` of a `dblClick` keyboard gesture whose key is itself a modifier,
 /// e.g. `"shift SHIFT"` (double Shift). Returns `None` for any other gesture.
+fn modifier_name(style: ShortcutStyle, modifier: Modifier) -> &'static str {
+    match (style, modifier) {
+        (_, Modifier::Shift) => "Shift",
+        (_, Modifier::Ctrl) => "Ctrl",
+        (ShortcutStyle::Linux, Modifier::Alt) => "Alt",
+        (ShortcutStyle::MacOs, Modifier::Alt) => "Option",
+        (ShortcutStyle::Linux, Modifier::Meta) => "Super",
+        (ShortcutStyle::MacOs, Modifier::Meta) => "Cmd",
+    }
+}
+
+pub(crate) fn lone_modifier(modifiers: Modifiers) -> Option<Modifier> {
+    [
+        Modifier::Ctrl,
+        Modifier::Alt,
+        Modifier::Shift,
+        Modifier::Meta,
+    ]
+    .into_iter()
+    .find(|modifier| modifiers == Modifiers::only(*modifier))
+}
+
+/// Parses the `keystroke` of a `dblClick` keyboard gesture whose key is not a modifier and
+/// that has exactly one modifier, e.g. `"alt UP"`.
+pub(crate) fn parse_double_modifier_key(text: &str) -> Option<KeyStroke> {
+    let stroke: KeyStroke = text.parse().ok()?;
+    lone_modifier(stroke.modifiers).map(|_| stroke)
+}
+
 pub(crate) fn parse_double_modifier(text: &str) -> Option<Modifier> {
     let (modifiers, key) = split_awt(text).ok()?;
     let modifier = parse_modifier(key)?;
@@ -353,6 +382,9 @@ pub enum Shortcut {
         second: Option<KeyStroke>,
     },
     DoubleModifier(Modifier),
+    /// Tap the stroke's one modifier, press it again and keep it down, then press the key:
+    /// IntelliJ's double Ctrl and arrows. The key may repeat while the modifier stays down.
+    DoubleModifierKey(KeyStroke),
     Mouse(MouseStroke),
     /// A shortcut kind DumbJ does not dispatch (touch gestures and other key gestures).
     /// Holds the raw keymap text so reports can show it.
@@ -384,15 +416,13 @@ impl Shortcut {
                 second.display(style)
             )),
             Self::DoubleModifier(modifier) => {
-                let name = match (style, modifier) {
-                    (_, Modifier::Shift) => "Shift",
-                    (_, Modifier::Ctrl) => "Ctrl",
-                    (ShortcutStyle::Linux, Modifier::Alt) => "Alt",
-                    (ShortcutStyle::MacOs, Modifier::Alt) => "Option",
-                    (ShortcutStyle::Linux, Modifier::Meta) => "Super",
-                    (ShortcutStyle::MacOs, Modifier::Meta) => "Cmd",
-                };
+                let name = modifier_name(style, *modifier);
                 Some(format!("{name} {name}"))
+            }
+            Self::DoubleModifierKey(stroke) => {
+                let modifier = lone_modifier(stroke.modifiers)?;
+                let name = modifier_name(style, modifier);
+                Some(format!("{name} {}", stroke.display(style)))
             }
             Self::Mouse(stroke) => Some(stroke.display(style)),
             Self::Unsupported(_) => None,

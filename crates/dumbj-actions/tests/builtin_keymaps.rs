@@ -256,7 +256,7 @@ fn every_action_keeps_a_shortcut_that_stock_gnome_does_not_take() {
     let bindings = builtin::default_bindings(Platform::Linux).unwrap();
     let reaches_the_app = |shortcut: &Shortcut| match shortcut {
         Shortcut::Keyboard { first, .. } => !taken.contains(first),
-        Shortcut::DoubleModifier(_) => true,
+        Shortcut::DoubleModifier(_) | Shortcut::DoubleModifierKey(_) => true,
         Shortcut::Mouse(_) | Shortcut::Unsupported(_) => false,
     };
     let lost: Vec<String> = bindings

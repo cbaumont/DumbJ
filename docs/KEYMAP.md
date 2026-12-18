@@ -132,8 +132,8 @@ Linux uses the `DumbJ` keymap (IntelliJ's `macOS For All` plus DumbJ's own actio
 | Add Selection for Next Occurrence | `edit.select-next-occurrence` | `SelectNextOccurrence` | `Ctrl+G` | `⌃G` |
 | Unselect Occurrence | `edit.unselect-occurrence` | `UnselectPreviousOccurrence` | `Ctrl+Shift+G` | `⌃⇧G` |
 | Select All Occurrences | `edit.select-all-occurrences` | `SelectAllOccurrences` | `Ctrl+Alt+Shift+G` | `⌃⌘G` |
-| Clone Caret Above | `edit.clone-caret-above` | `EditorCloneCaretAbove` | `Alt+Shift+PgUp` | `⌥⇧⌘Up` |
-| Clone Caret Below | `edit.clone-caret-below` | `EditorCloneCaretBelow` | `Alt+Shift+PgDn` | `⌥⇧⌘Down` |
+| Clone Caret Above | `edit.clone-caret-above` | `EditorCloneCaretAbove` | `Alt+Shift+PgUp` / `Alt Alt+Up` | `⌥⇧⌘Up` / `Option ⌥Up` |
+| Clone Caret Below | `edit.clone-caret-below` | `EditorCloneCaretBelow` | `Alt+Shift+PgDn` / `Alt Alt+Down` | `⌥⇧⌘Down` / `Option ⌥Down` |
 | Add or Remove Caret | `edit.add-or-remove-caret` | `EditorAddOrRemoveCaret` | `Alt+Shift+Click` | `⌥⇧Click` |
 | Column Selection Mode | `edit.toggle-column-mode` | `EditorToggleColumnMode` | `Ctrl+Alt+Shift+8` / `Alt Alt` | `⇧⌘8` / `⇧⌘Num*` / `Option Option` |
 | Next Change | `vcs.next-change` | `VcsShowNextChangeMarker` | `Ctrl+Alt+Shift+Down` / `Alt+Shift+PgDn` | `⌃⌥⇧Down` |
