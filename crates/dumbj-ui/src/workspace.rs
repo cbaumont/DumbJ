@@ -735,6 +735,14 @@ impl Workspace {
         }
     }
 
+    fn close_tabs(&mut self, keep: Option<usize>, window: &mut Window, cx: &mut Context<Self>) {
+        for index in (0..self.tabs.len()).rev() {
+            if Some(index) != keep {
+                self.close_tab(index, window, cx);
+            }
+        }
+    }
+
     fn focus_fallback(&self, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(tab) = self.active_tab() {
             let handle = tab.editor.read(cx).focus_handle().clone();
@@ -850,6 +858,7 @@ impl Workspace {
     /// Whether `action` can run right now. The dispatcher skips disabled actions, so a
     /// shortcut shared by several actions reaches the one that applies, and an unusable
     /// shortcut falls through to text input.
+    #[expect(clippy::too_many_lines, reason = "one arm per group of actions")]
     fn is_enabled(&self, action: Action, window: &Window, cx: &App) -> bool {
         let has_editor = self.active.is_some();
         // The search actions stay available while the search popup is open, so that
@@ -873,11 +882,14 @@ impl Workspace {
                 !popup_open && self.focus_area(window, cx) == FocusArea::Editor
             }
             Action::CloseTab
+            | Action::CloseAllTabs
             | Action::NextProblem
             | Action::PreviousProblem
             | Action::NextMethod
             | Action::PreviousMethod => has_editor && !popup_open,
-            Action::NextTab | Action::PreviousTab => self.tabs.len() > 1 && !popup_open,
+            Action::NextTab | Action::PreviousTab | Action::CloseOtherTabs => {
+                self.tabs.len() > 1 && !popup_open
+            }
             Action::ActivateProjectToolWindow
             | Action::HideAllToolWindows
             | Action::ShowBookmarks
@@ -1049,6 +1061,8 @@ impl Workspace {
                     self.close_tab(active, window, cx);
                 }
             }
+            Action::CloseAllTabs => self.close_tabs(None, window, cx),
+            Action::CloseOtherTabs => self.close_tabs(self.active, window, cx),
             Action::NextTab | Action::PreviousTab => {
                 let (count, active) = (self.tabs.len(), self.active.unwrap_or(0));
                 let step = if action == Action::NextTab {

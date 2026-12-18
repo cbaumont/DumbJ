@@ -12,6 +12,8 @@ pub enum Action {
     OpenFolder,
     OpenRecent,
     CloseTab,
+    CloseAllTabs,
+    CloseOtherTabs,
     NextTab,
     PreviousTab,
     ActivateProjectToolWindow,
@@ -215,6 +217,18 @@ const REGISTRY: &[ActionInfo] = &[
         Scope::Window,
     ),
     info(Action::CloseTab, "tabs.close", "Close Tab", Scope::Window),
+    info(
+        Action::CloseAllTabs,
+        "tabs.close-all",
+        "Close All Tabs",
+        Scope::Window,
+    ),
+    info(
+        Action::CloseOtherTabs,
+        "tabs.close-others",
+        "Close Other Tabs",
+        Scope::Window,
+    ),
     info(
         Action::NextTab,
         "tabs.next",

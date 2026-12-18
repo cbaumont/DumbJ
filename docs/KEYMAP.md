@@ -9,6 +9,8 @@ Linux uses the `DumbJ` keymap (IntelliJ's `macOS For All` plus DumbJ's own actio
 | Open Folder… | `project.open-folder` | `OpenFile` | — | — |
 | Open Recent… | `project.open-recent` | `ManageRecentProjects` | — | — |
 | Close Tab | `tabs.close` | `CloseContent` | `Ctrl+W` | `⌘W` |
+| Close All Tabs | `tabs.close-all` | `CloseAllEditors` | — | — |
+| Close Other Tabs | `tabs.close-others` | `CloseAllEditorsButActive` | — | — |
 | Select Next Tab | `tabs.next` | `NextTab` | `Ctrl+Shift+]` | `⇧⌘]` / `⌃Right` |
 | Select Previous Tab | `tabs.previous` | `PreviousTab` | `Ctrl+Shift+[` | `⇧⌘[` / `⌃Left` |
 | Project Tool Window | `tool-window.project` | `ActivateProjectToolWindow` | `Alt+1` | `⌘1` |

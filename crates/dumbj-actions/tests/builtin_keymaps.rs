@@ -109,6 +109,8 @@ fn every_action_with_an_intellij_shortcut_is_bound_on_both_platforms() {
             let unbound_in_intellij = [
                 Action::OpenFolder,
                 Action::OpenRecent,
+                Action::CloseAllTabs,
+                Action::CloseOtherTabs,
                 Action::ActivateHierarchyToolWindow,
                 Action::ExportReviewNotes,
             ];

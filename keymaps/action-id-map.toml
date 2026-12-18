@@ -15,6 +15,8 @@
 OpenFile = "project.open-folder"
 ManageRecentProjects = "project.open-recent"
 CloseContent = "tabs.close"
+CloseAllEditors = "tabs.close-all"
+CloseAllEditorsButActive = "tabs.close-others"
 NextTab = "tabs.next"
 PreviousTab = "tabs.previous"
 ActivateProjectToolWindow = "tool-window.project"

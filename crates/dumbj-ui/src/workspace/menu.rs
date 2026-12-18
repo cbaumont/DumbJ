@@ -21,6 +21,8 @@ const FILE: Entries = &[
     Some(Action::RecentFiles),
     None,
     Some(Action::CloseTab),
+    Some(Action::CloseOtherTabs),
+    Some(Action::CloseAllTabs),
     None,
     Some(Action::ShowMainMenu),
     Some(Action::ShowContextMenu),
