@@ -74,7 +74,7 @@ impl Repository {
     }
 }
 
-fn parse_tree(raw: &[u8]) -> Vec<TreeFile> {
+pub(crate) fn parse_tree(raw: &[u8]) -> Vec<TreeFile> {
     raw.split(|&b| b == 0)
         .filter_map(|record| {
             let tab = record.iter().position(|&b| b == b'\t')?;
@@ -94,7 +94,7 @@ fn parse_tree(raw: &[u8]) -> Vec<TreeFile> {
 
 /// Parses `git cat-file --batch` output: `<id> <type> <size>\n<content>\n` per object, or
 /// `<name> missing\n`.
-fn parse_batch(raw: &[u8], count: usize) -> Vec<Option<Vec<u8>>> {
+pub(crate) fn parse_batch(raw: &[u8], count: usize) -> Vec<Option<Vec<u8>>> {
     let mut out = Vec::with_capacity(count);
     let mut rest = raw;
     while out.len() < count {

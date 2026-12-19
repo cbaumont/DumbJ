@@ -16,5 +16,9 @@ thiserror.workspace = true
 [dev-dependencies]
 proptest.workspace = true
 
+[features]
+# Entry points for the fuzz targets in fuzz/.
+fuzzing = []
+
 [lints]
 workspace = true

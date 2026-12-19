@@ -3,6 +3,8 @@
 mod backoff;
 mod error;
 mod frame;
+#[cfg(feature = "fuzzing")]
+pub mod fuzzing;
 mod goto;
 mod hierarchy;
 mod position;

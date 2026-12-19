@@ -148,7 +148,7 @@ impl Repository {
 }
 
 /// Parses `git ls-tree -z` output (`<mode> <type> <id>\t<path>\0`), keeping blobs.
-fn parse_ls_tree(raw: &[u8]) -> Vec<(&str, String)> {
+pub(crate) fn parse_ls_tree(raw: &[u8]) -> Vec<(&str, String)> {
     raw.split(|&b| b == 0)
         .filter_map(|record| {
             let tab = record.iter().position(|&b| b == b'\t')?;

@@ -1,6 +1,8 @@
 mod blame;
 mod changes;
 pub mod diff;
+#[cfg(feature = "fuzzing")]
+pub mod fuzzing;
 mod git;
 pub mod graph;
 mod log;

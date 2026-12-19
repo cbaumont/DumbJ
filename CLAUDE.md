@@ -32,4 +32,5 @@ Toolchain from rustup (`~/.cargo/bin` on `PATH`); linking needs `clang` and `mol
 - App icons from `assets/logo/dumbj.svg` and `dumbj-macos.svg`: `scripts/build-icons.sh`
 - Highlight snapshots: `cargo insta test --accept -p dumbj-syntax`
 - GitHub checks: `cargo run -p dumbj-review --example pulls|threads -- <remote-url> [<number>]`
-- Scroll benchmark: `DUMBJ_SCROLL_BENCHMARK=1 cargo run --release -- <file>`
+- Budgets: `cargo run --release -p dumbj-bench --bin budgets`. In the app: `scripts/benchmark-app.sh startup|typing|scroll|memory`.
+- Fuzzing (nightly, `cargo install cargo-fuzz`): `cd fuzz && cargo +nightly fuzz run -O <target>`; `cargo +nightly fuzz list` names the targets.

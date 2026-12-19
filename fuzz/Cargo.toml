@@ -1,0 +1,46 @@
+[package]
+name = "dumbj-fuzz"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+arbitrary = { version = "1", features = ["derive"] }
+dumbj-actions = { path = "../crates/dumbj-actions" }
+dumbj-lsp = { path = "../crates/dumbj-lsp", features = ["fuzzing"] }
+dumbj-vcs = { path = "../crates/dumbj-vcs", features = ["fuzzing"] }
+libfuzzer-sys = "0.4"
+
+# Outside the main workspace, so that it builds only on nightly with cargo fuzz.
+[workspace]
+
+[[bin]]
+name = "git_output"
+path = "fuzz_targets/git_output.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "lsp_frames"
+path = "fuzz_targets/lsp_frames.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "lsp_positions"
+path = "fuzz_targets/lsp_positions.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "keymap_xml"
+path = "fuzz_targets/keymap_xml.rs"
+test = false
+doc = false
+bench = false

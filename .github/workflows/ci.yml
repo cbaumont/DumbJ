@@ -87,3 +87,43 @@ jobs:
       # Fails when a scenario is over its budget; the table goes to the job summary.
       - name: Budgets
         run: cargo run --release --locked -p dumbj-bench --bin budgets
+
+  fuzz:
+    name: fuzz
+    runs-on: ubuntu-latest
+    container: fedora:latest
+    steps:
+      - name: Install system dependencies
+        run: dnf install -y git gcc gcc-c++ clang mold curl
+
+      - uses: actions/checkout@v4
+
+      - name: Install nightly Rust and cargo-fuzz
+        run: |
+          curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --default-toolchain none
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+          "$HOME/.cargo/bin/rustup" toolchain install nightly --profile minimal
+          "$HOME/.cargo/bin/cargo" +nightly install cargo-fuzz --locked
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: fuzz
+          workspaces: fuzz
+
+      # A short run per target on every push catches what new code breaks; longer runs
+      # are local (see CLAUDE.md).
+      - name: Fuzz
+        working-directory: fuzz
+        run: |
+          mkdir -p corpus/keymap_xml
+          cp ../keymaps/*.xml corpus/keymap_xml/
+          for target in $(cargo +nightly fuzz list); do
+            cargo +nightly fuzz run -O "$target" -- -max_total_time=60
+          done
+
+      - name: Keep the failing inputs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: fuzz-artifacts
+          path: fuzz/artifacts
