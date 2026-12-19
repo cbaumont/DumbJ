@@ -63,3 +63,27 @@ jobs:
 
       - name: Build
         run: cargo build --workspace --locked
+
+  budgets:
+    name: performance budgets
+    runs-on: ubuntu-latest
+    container: fedora:latest
+    steps:
+      - name: Install system dependencies
+        run: dnf install -y git gcc gcc-c++ clang mold curl
+
+      - uses: actions/checkout@v4
+
+      - name: Install the pinned Rust toolchain
+        run: |
+          curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --default-toolchain none
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+          "$HOME/.cargo/bin/rustup" show
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: budgets
+
+      # Fails when a scenario is over its budget; the table goes to the job summary.
+      - name: Budgets
+        run: cargo run --release --locked -p dumbj-bench --bin budgets
