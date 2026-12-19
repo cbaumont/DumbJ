@@ -17,15 +17,12 @@ BuildRequires:  libappstream-glib
 Requires:       git
 Requires:       hicolor-icon-theme
 # Loaded at run time, so not found by rpm's dependency generator: Vulkan with EGL as the
-# fallback for drawing, and Wayland or X11 for windows and keys.
+# fallback for drawing, and Wayland. X11's libraries are linked and found.
 # Only 64-bit builds are made.
 Requires:       libvulkan.so.1()(64bit)
 Requires:       libEGL.so.1()(64bit)
 Requires:       libwayland-client.so.0()(64bit)
 Requires:       libwayland-egl.so.1()(64bit)
-Requires:       libxcb.so.1()(64bit)
-Requires:       libxkbcommon.so.0()(64bit)
-Requires:       libxkbcommon-x11.so.0()(64bit)
 
 %description
 DumbJ is a native, keyboard-first editor for reading and reviewing code, with
