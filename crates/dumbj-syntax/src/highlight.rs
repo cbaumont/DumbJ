@@ -1,6 +1,7 @@
 use dumbj_text::{Buffer, ByteOffset, ByteRange};
 use tree_sitter::{Node, QueryCursor, StreamingIterator as _};
 
+use crate::reference::LocalScopes;
 use crate::{Language, ReferenceRole, SyntaxError, SyntaxTree};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -203,8 +204,8 @@ fn kind_of(node: Option<Node<'_>>) -> Option<&str> {
     node.map(|node| node.kind())
 }
 
-fn is_parameter(node: Node<'_>) -> bool {
-    let parent = node.parent();
+fn is_parameter<'t>(node: Node<'t>, scopes: &LocalScopes<'t>) -> bool {
+    let parent = scopes.parent(node);
     let kind = kind_of;
     matches!(
         kind(parent),
@@ -227,9 +228,9 @@ fn is_parameter(node: Node<'_>) -> bool {
                 .map(|p| p.id())
                 == Some(node.id()))
         || (kind(parent) == Some("variable_declarator")
-            && kind(parent.and_then(|p| p.parent())) == Some("spread_parameter"))
+            && kind(parent.and_then(|p| scopes.parent(p))) == Some("spread_parameter"))
         || (kind(parent) == Some("variable_declaration")
-            && kind(parent.and_then(|p| p.parent())) == Some("lambda_parameters"))
+            && kind(parent.and_then(|p| scopes.parent(p))) == Some("lambda_parameters"))
 }
 
 impl SyntaxTree {
@@ -239,13 +240,18 @@ impl SyntaxTree {
         }
         let root = self.tree().root_node();
         let mut found = Vec::new();
+        let mut scopes = LocalScopes::default();
         let mut cursor = root.walk();
+        let mut parents = Vec::new();
         loop {
             let node = cursor.node();
+            if let Some(&parent) = parents.last() {
+                scopes.remember_parent(node, parent);
+            }
             let overlaps = node.start_byte() < end && node.end_byte() > start;
             if overlaps
                 && matches!(node.kind(), "identifier" | "simple_identifier")
-                && let Some(kind) = self.parameter_kind(buffer, node)
+                && let Some(kind) = self.parameter_kind(buffer, node, &mut scopes)
             {
                 found.push(Capture {
                     start: node.start_byte(),
@@ -255,9 +261,11 @@ impl SyntaxTree {
                 });
             }
             if overlaps && cursor.goto_first_child() {
+                parents.push(node);
                 continue;
             }
             while !cursor.goto_next_sibling() {
+                parents.pop();
                 if !cursor.goto_parent() {
                     return found;
                 }
@@ -265,21 +273,22 @@ impl SyntaxTree {
         }
     }
 
-    fn parameter_kind(&self, buffer: &Buffer, node: Node<'_>) -> Option<HighlightKind> {
-        if is_parameter(node) {
+    fn parameter_kind<'t>(
+        &'t self,
+        buffer: &Buffer,
+        node: Node<'t>,
+        scopes: &mut LocalScopes<'t>,
+    ) -> Option<HighlightKind> {
+        if is_parameter(node, scopes) {
             return Some(HighlightKind::Parameter);
         }
-        let offset = ByteOffset(node.start_byte());
-        let reference = self.reference_at(buffer, offset)?;
+        let reference = self.reference_of(buffer, node);
         if reference.qualifier.is_some() || reference.role == ReferenceRole::Type {
             return None;
         }
-        let local = self.resolve_local(buffer, offset, &reference.name, reference.role)?;
-        let definition = self.tree().root_node().named_descendant_for_byte_range(
-            local.name_range.start.get(),
-            local.name_range.end.get(),
-        )?;
-        is_parameter(definition).then_some(HighlightKind::Parameter)
+        let definition =
+            self.local_declaration(buffer, node, &reference.name, reference.role, scopes)?;
+        is_parameter(definition, scopes).then_some(HighlightKind::Parameter)
     }
 }
 

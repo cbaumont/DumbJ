@@ -1,3 +1,5 @@
+use std::collections::HashMap;
+
 use dumbj_text::{Buffer, ByteOffset, ByteRange};
 use tree_sitter::Node;
 
@@ -77,6 +79,17 @@ pub struct LocalDefinition {
     pub type_name: Option<String>,
     pub type_argument: Option<String>,
     pub initialiser: Option<Qualifier>,
+}
+
+impl LocalDefinition {
+    fn of(binder: &Binder<'_>) -> Self {
+        Self {
+            name_range: range_of(binder.name),
+            type_name: binder.type_name.clone(),
+            type_argument: binder.type_argument.clone(),
+            initialiser: binder.initialiser.clone(),
+        }
+    }
 }
 
 pub(crate) struct Binder<'t> {
@@ -254,50 +267,155 @@ impl SyntaxTree {
         name: &str,
         role: ReferenceRole,
     ) -> Option<LocalDefinition> {
-        let source = Source { buffer };
         let start = self.identifier_node(offset)?;
+        self.find_local(buffer, start, name, role, None, LocalDefinition::of)
+    }
+
+    /// The node that names the local declaration `identifier` refers to, for many lookups
+    /// in one tree: `scopes` keeps the binders of each scope it walks through, so a long
+    /// class body is read once rather than once per identifier.
+    pub(crate) fn local_declaration<'t>(
+        &'t self,
+        buffer: &Buffer,
+        identifier: Node<'t>,
+        name: &str,
+        role: ReferenceRole,
+        scopes: &mut LocalScopes<'t>,
+    ) -> Option<Node<'t>> {
+        self.find_local(buffer, identifier, name, role, Some(scopes), |binder| {
+            binder.name
+        })
+    }
+
+    pub(crate) fn reference_of(&self, buffer: &Buffer, identifier: Node<'_>) -> Reference {
+        self.classify(&Source { buffer }, identifier)
+    }
+
+    fn find_local<'t, T>(
+        &'t self,
+        buffer: &Buffer,
+        start: Node<'t>,
+        name: &str,
+        role: ReferenceRole,
+        mut scopes: Option<&mut LocalScopes<'t>>,
+        found: impl Fn(&Binder<'t>) -> T,
+    ) -> Option<T> {
+        let source = Source { buffer };
         let reference_start = start.start_byte();
         let want_type = role == ReferenceRole::Type;
         let mut inner = start;
-        while let Some(scope) = inner.parent() {
-            let mut cursor = scope.walk();
-            let mut best: Option<Binder<'_>> = None;
-            for child in scope.children(&mut cursor) {
-                if child.start_byte() >= inner.start_byte() {
-                    break;
-                }
-                let binders = match self.language() {
-                    Language::Java => crate::java::binders(&source, scope, child, want_type),
-                    Language::Kotlin => crate::kotlin::binders(&source, scope, child, want_type),
-                    Language::Yaml
-                    | Language::Xml
-                    | Language::Properties
-                    | Language::Json
-                    | Language::Toml
-                    | Language::Groovy
-                    | Language::Markdown
-                    | Language::Shell
-                    | Language::Dockerfile
-                    | Language::Sql => Vec::new(),
-                };
-                for binder in binders {
-                    if binder.name.start_byte() < reference_start
-                        && source.text(binder.name) == name
-                    {
-                        best = Some(binder);
+        let parent = |node: Node<'t>, scopes: &Option<&mut LocalScopes<'t>>| match scopes {
+            Some(scopes) => scopes.parent(node),
+            None => node.parent(),
+        };
+        while let Some(scope) = parent(inner, &scopes) {
+            let best = if let Some(scopes) = scopes.as_deref_mut() {
+                scopes
+                    .binders(self, &source, scope, want_type)
+                    .get(name)
+                    .and_then(|binders| {
+                        binders.iter().rev().find(|(child_start, binder)| {
+                            *child_start < inner.start_byte()
+                                && binder.name.start_byte() < reference_start
+                        })
+                    })
+                    .map(|(_, binder)| found(binder))
+            } else {
+                {
+                    let mut cursor = scope.walk();
+                    let mut best: Option<Binder<'_>> = None;
+                    for child in scope.children(&mut cursor) {
+                        if child.start_byte() >= inner.start_byte() {
+                            break;
+                        }
+                        for binder in self.binders(&source, scope, child, want_type) {
+                            if binder.name.start_byte() < reference_start
+                                && source.text(binder.name) == name
+                            {
+                                best = Some(binder);
+                            }
+                        }
                     }
+                    best.as_ref().map(&found)
                 }
-            }
-            if let Some(binder) = best {
-                return Some(LocalDefinition {
-                    name_range: range_of(binder.name),
-                    type_name: binder.type_name,
-                    type_argument: binder.type_argument,
-                    initialiser: binder.initialiser,
-                });
+            };
+            if best.is_some() {
+                return best;
             }
             inner = scope;
         }
         None
+    }
+
+    fn binders<'t>(
+        &self,
+        source: &Source<'_>,
+        scope: Node<'t>,
+        child: Node<'t>,
+        want_type: bool,
+    ) -> Vec<Binder<'t>> {
+        match self.language() {
+            Language::Java => crate::java::binders(source, scope, child, want_type),
+            Language::Kotlin => crate::kotlin::binders(source, scope, child, want_type),
+            Language::Yaml
+            | Language::Xml
+            | Language::Properties
+            | Language::Json
+            | Language::Toml
+            | Language::Groovy
+            | Language::Markdown
+            | Language::Shell
+            | Language::Dockerfile
+            | Language::Sql => Vec::new(),
+        }
+    }
+}
+
+/// The binders of each child of a scope, by name, with the start of the child that binds
+/// them, in source order.
+type ScopeBinders<'t> = HashMap<String, Vec<(usize, Binder<'t>)>>;
+
+/// Also remembers the parents its owner saw while walking down the tree, because
+/// [`Node::parent`] searches down from the root, which is slow in a long class body.
+#[derive(Default)]
+pub(crate) struct LocalScopes<'t> {
+    scopes: HashMap<(usize, bool), ScopeBinders<'t>>,
+    parents: HashMap<usize, Node<'t>>,
+}
+
+impl<'t> LocalScopes<'t> {
+    pub(crate) fn remember_parent(&mut self, child: Node<'t>, parent: Node<'t>) {
+        self.parents.insert(child.id(), parent);
+    }
+
+    pub(crate) fn parent(&self, node: Node<'t>) -> Option<Node<'t>> {
+        self.parents
+            .get(&node.id())
+            .copied()
+            .or_else(|| node.parent())
+    }
+
+    fn binders(
+        &mut self,
+        tree: &SyntaxTree,
+        source: &Source<'_>,
+        scope: Node<'t>,
+        want_type: bool,
+    ) -> &ScopeBinders<'t> {
+        self.scopes
+            .entry((scope.id(), want_type))
+            .or_insert_with(|| {
+                let mut names = ScopeBinders::new();
+                let mut cursor = scope.walk();
+                for child in scope.children(&mut cursor) {
+                    for binder in tree.binders(source, scope, child, want_type) {
+                        names
+                            .entry(source.text(binder.name))
+                            .or_default()
+                            .push((child.start_byte(), binder));
+                    }
+                }
+                names
+            })
     }
 }
