@@ -127,3 +127,45 @@ jobs:
         with:
           name: fuzz-artifacts
           path: fuzz/artifacts
+
+  rpm:
+    name: rpm
+    runs-on: ubuntu-latest
+    container: fedora:latest
+    steps:
+      - name: Install system dependencies
+        run: dnf install -y git gcc gcc-c++ clang mold curl rpm-build rpmlint desktop-file-utils libappstream-glib
+
+      - uses: actions/checkout@v4
+
+      - name: Install the pinned Rust toolchain and cargo-about
+        run: |
+          curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --default-toolchain none
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+          "$HOME/.cargo/bin/rustup" show
+          "$HOME/.cargo/bin/cargo" install --locked cargo-about --features cli
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: rpm
+
+      - name: THIRD_PARTY_LICENSES is up to date
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          scripts/third-party-licenses.sh
+          git diff --exit-code THIRD_PARTY_LICENSES
+
+      - name: Build the RPM
+        run: scripts/build-rpm.sh
+
+      - name: Lint and install it
+        run: |
+          rpm=$(find target/rpm/RPMS -name '*.rpm')
+          rpmlint "$rpm"
+          dnf install -y "$rpm"
+          rpm -V dumbj
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rpm
+          path: target/rpm/RPMS/*/*.rpm

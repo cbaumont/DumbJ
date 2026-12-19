@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=DumbJ
+GenericName=Code Reader
+Comment=Read and review code with IntelliJ IDEA's navigation and shortcuts
+Exec=dumbj %F
+Icon=dumbj
+Terminal=false
+StartupWMClass=dumbj
+Categories=Development;TextEditor;
+MimeType=text/x-java;text/x-kotlin;
+Keywords=code;review;git;java;kotlin;navigation;

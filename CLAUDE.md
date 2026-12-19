@@ -33,4 +33,6 @@ Toolchain from rustup (`~/.cargo/bin` on `PATH`); linking needs `clang` and `mol
 - Highlight snapshots: `cargo insta test --accept -p dumbj-syntax`
 - GitHub checks: `cargo run -p dumbj-review --example pulls|threads -- <remote-url> [<number>]`
 - Budgets: `cargo run --release -p dumbj-bench --bin budgets`. In the app: `scripts/benchmark-app.sh startup|typing|scroll|memory`.
+- `THIRD_PARTY_LICENSES` (after dependency changes; `cargo install --locked cargo-about --features cli`): `scripts/third-party-licenses.sh`
+- RPM, in `target/rpm/` (needs rpm-build, desktop-file-utils, libappstream-glib; a `fedora` podman container has them): `scripts/build-rpm.sh`
 - Fuzzing (nightly, `cargo install cargo-fuzz`): `cd fuzz && cargo +nightly fuzz run -O <target>`; `cargo +nightly fuzz list` names the targets.

@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.cbaumont.DumbJ</id>
+  <name>DumbJ</name>
+  <summary>Read and review code with IntelliJ IDEA's navigation</summary>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-or-later</project_license>
+  <developer id="io.github.cbaumont">
+    <name>cbaumont</name>
+  </developer>
+  <description>
+    <p>
+      DumbJ is a native, keyboard-first editor for reading and reviewing code. It has
+      IntelliJ IDEA's navigation, look and shortcuts, without being an IDE: it opens
+      large projects at once and works with or without a language server.
+    </p>
+    <ul>
+      <li>Go to Declaration, Find Usages, type and call hierarchies for Java and Kotlin</li>
+      <li>Search Everywhere over files, symbols and actions</li>
+      <li>Local and GitHub pull request review with blame and diffs</li>
+      <li>IntelliJ IDEA keymaps</li>
+    </ul>
+  </description>
+  <launchable type="desktop-id">dumbj.desktop</launchable>
+  <url type="homepage">https://github.com/cbaumont/DumbJ</url>
+  <content_rating type="oars-1.1"/>
+  <releases>
+    <release version="0.1.0" date="2026-12-19"/>
+  </releases>
+</component>
