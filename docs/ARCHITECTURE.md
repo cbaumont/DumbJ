@@ -18,8 +18,11 @@ All crates live in `crates/`. Only `dumbj-ui` depends on GPUI; everything else i
 | `dumbj-settings` | Themes as data, the settings file, per-project state (with the open tabs), recent projects, review drafts | syntax |
 | `dumbj-ui` | GPUI front end | all of the above |
 | `dumbj-app` | The `dumbj` binary: CLI, logging, starts the UI | ui |
+| `dumbj-bench` | Synthetic Java projects and the performance-budget scenarios: the `budgets` binary and divan benches | index, syntax, text |
 
 Planned, not created yet: `dumbj-platform`.
+
+Outside `crates/`: `fuzz/` holds the cargo fuzz targets in a workspace of their own (nightly only), and `packaging/` the RPM spec, desktop entry, AppStream metadata and cargo about's template.
 
 Data that ships in the binary lives at the repo root: `keymaps/` (vendored XML + `action-id-map.toml`), `themes/` (Catppuccin palettes + `roles.toml`), `assets/` (JetBrains Mono, Lucide icons). Each has a NOTICE or LICENSE naming its source and revision.
 
@@ -57,7 +60,7 @@ Small attributed pieces only, never whole crates (BRIEF §3). Why: it saves effo
 The component library (tool windows, tabs, tree, splitter, popups, diff view, gutter) and the editor (text layout, carets, IME, folding, inlays, inline threads) are written in-house on GPUI primitives. Longbridge's `gpui-component` (Apache-2.0) is a reading reference, not a dependency, so that only one fast-moving GPUI-coupled dependency has to stay in step with our pin.
 
 ### 2026-11-14: CI is GitHub Actions in a Fedora container
-Remote: `github.com/cbaumont/DumbJ`. Jobs run in a `fedora:latest` container with GPUI's system deps: fmt, clippy (`-D warnings`), nextest, cargo-deny and a build, cached with `Swatinem/rust-cache`. The real-repo accuracy benchmark runs nightly and on demand, not on every push.
+Remote: `github.com/cbaumont/DumbJ`. Jobs run in a `fedora:latest` container with GPUI's system deps: fmt, clippy (`-D warnings`), nextest, cargo-deny and a build, cached with `Swatinem/rust-cache`. Every push also runs the performance budgets, a minute of each fuzz target, the RPM build, and a macOS job on GitHub's runner. The real-repo accuracy benchmark runs nightly and on demand, not on every push.
 
 ### 2026-11-14: Toolchain via rustup
 The toolchain is installed with user-local rustup so that `rust-toolchain.toml` pinning applies. GPUI's system deps and `mold` come from dnf.
@@ -95,7 +98,7 @@ A manifest lists about 4 OSS JVM repos at fixed commits, shallow-cloned and cach
 
 ### 2026-11-14: GPUI spike result: pass
 Measured on Fedora 45 with the M0 window, not a throwaway prototype.
-- **Scrolling a 100k-line Java file:** on the GNOME Wayland session, debug build: median frame 10.0 ms, p95 10.3 ms, which is the display's refresh interval. DumbJ's own layout cost per frame is 0.2 ms median, 0.9 ms p99 in a release build. Pass. Re-measure with `DUMBJ_SCROLL_BENCHMARK=1 dumbj <file>`.
+- **Scrolling a 100k-line Java file:** on the GNOME Wayland session, debug build: median frame 10.0 ms, p95 10.3 ms, which is the display's refresh interval. DumbJ's own layout cost per frame is 0.2 ms median, 0.9 ms p99 in a release build. Pass. Re-measure with `scripts/benchmark-app.sh scroll`.
 - **Fractional scaling:** crisp at 1.25× and 1.5× under headless sway (`wp_fractional_scale_v1`). Mutter's fractional scaling is a manual check. Pass.
 - **X11:** renders and takes input through Xwayland. Pass.
 - **Keymap capture:** GPUI delivers modifier-only changes (double Shift is detected by our dispatcher), plain key-downs for chords, and every modifier combination tried (Ctrl+Shift+], Alt+1, Ctrl+Shift+F12, Alt+Shift+G, Alt+Up, Ctrl+Alt+Shift+8). Pass, with the layout caveat below.
@@ -254,3 +257,21 @@ Decoding takes a BOM first, then `.editorconfig`'s `charset`, then UTF-8, then w
 
 ### 2026-12-13: EditorConfig applies on load and at save, sparing the caret line
 Indent style and size, tab width, line endings and charset are read when the file opens; trimming trailing whitespace and adding the final newline happen at save, as one undo step, and skip the caret line as IDEA does. Why: trimming the caret line on autosave would eat the space the user just typed.
+
+### 2026-12-19: Budgets are checked headless on every push; the app is measured locally
+`dumbj-bench`'s `budgets` binary runs each §7 budget on generated Java (a 10k-line file, a 200k-file index, a 1M-line project) through the same crates the UI calls, prints a table to the job summary, and fails CI when a row is over budget. Memory is the peak RSS of a child process that only indexes. Start-up, key-to-paint latency, scrolling and the whole app's memory need a window, so `scripts/benchmark-app.sh` measures them in the app (`DUMBJ_*_BENCHMARK`), locally or under a headless sway. Why: CI runners have no GPU or display to time frames on, and the headless scenarios are the UI-thread work that decides those numbers.
+
+### 2026-12-19: Tree walks keep their own parent stack
+Fold regions match node kinds by id and take lines from tree positions, and parameter highlighting resolves each scope once per screen, with both walks keeping the parents they passed. Why: tree-sitter's `Node::parent` searches down from the root, which made opening a long class cost 58 ms in folds and 19 ms in highlighting; now about 5 ms each, with output identical on the corpus.
+
+### 2026-12-19: Search Everywhere searches in parallel parts with one matcher per part
+Files are split into parts of at least 4096 over up to 8 scoped threads; each part reuses one `FuzzyMatcher`'s buffers and keeps only its best hits, and the parts merge under a total order (score, name, target). Why: 445 ms to 31 ms at p95 on 200k files, and the total order keeps results identical to the single-threaded search.
+
+### 2026-12-19: Fuzz targets reach the parsers through a `fuzzing` feature
+`fuzz/` has four targets: git output (every parser of the CLI's output), LSP framing, LSP positions (checking offsets stay in bounds, on character boundaries, and convert back), and keymap XML with key strokes. `dumbj-vcs` and `dumbj-lsp` expose their crate-private parsers only under the `fuzzing` feature. Why: the parsers stay private to the crates, and the fuzz crate builds on nightly without putting nightly in the main workspace.
+
+### 2026-12-19: The RPM packages a release build; it is not built inside rpmbuild
+`scripts/build-rpm.sh` builds the app with cargo and packages it with `packaging/dumbj.spec`: the binary (which carries its fonts, icons, themes and keymaps), the desktop entry, AppStream metadata, hicolor icons, `LICENSE` and `THIRD_PARTY_LICENSES`. The spec requires by soname the libraries GPUI loads at run time (Vulkan, EGL, Wayland), which rpm's generator cannot see. Why: GPUI is a git dependency, so building in rpmbuild would need a vendored source tarball, and a package for Fedora's own repositories is not a goal yet.
+
+### 2026-12-19: macOS is built, tested and started in CI, nothing more
+The `macos` job runs clippy and the tests on `macos-latest` and starts the app with `DUMBJ_STARTUP_BENCHMARK`, which quits after the first paint. There is no bundle, signing or DMG yet; `assets/logo/dumbj.icns` is ready for the bundle. Why: it keeps the code from drifting Linux-only while macOS packaging waits.
