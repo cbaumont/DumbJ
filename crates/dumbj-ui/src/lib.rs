@@ -29,7 +29,14 @@ pub enum UiError {
 #[derive(Debug, Default)]
 pub struct RunOptions {
     pub paths: Vec<PathBuf>,
-    pub scroll_benchmark: bool,
+    /// Runs on the first file opened, logs its measurements and quits.
+    pub benchmark: Option<Benchmark>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Benchmark {
+    /// Scrolls through the file and reports frame times.
+    Scroll,
 }
 
 /// The project to reopen when DumbJ starts with no path.
@@ -47,10 +54,7 @@ pub fn run(options: RunOptions) -> Result<(), UiError> {
         bindings: builtin::default_bindings(platform)?,
     };
     let loaded = config::load(config_dir.as_deref(), platform, defaults);
-    let RunOptions {
-        paths,
-        scroll_benchmark,
-    } = options;
+    let RunOptions { paths, benchmark } = options;
     let (mut folder, files) = workspace::resolve_cli_paths(&paths);
     if paths.is_empty() {
         folder = last_project();
@@ -75,7 +79,7 @@ pub fn run(options: RunOptions) -> Result<(), UiError> {
             let open = workspace::OpenOptions {
                 folder,
                 files,
-                scroll_benchmark,
+                benchmark,
             };
             workspace::open_window(cx, open);
             cx.activate(true);

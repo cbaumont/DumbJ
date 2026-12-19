@@ -25,10 +25,8 @@ fn main() -> anyhow::Result<()> {
     for path in &paths {
         anyhow::ensure!(path.exists(), "{} does not exist", path.display());
     }
-    let scroll_benchmark = std::env::var_os("DUMBJ_SCROLL_BENCHMARK").is_some();
-    dumbj_ui::run(dumbj_ui::RunOptions {
-        paths,
-        scroll_benchmark,
-    })
-    .context("DumbJ could not start")
+    let benchmark = std::env::var_os("DUMBJ_SCROLL_BENCHMARK")
+        .is_some()
+        .then_some(dumbj_ui::Benchmark::Scroll);
+    dumbj_ui::run(dumbj_ui::RunOptions { paths, benchmark }).context("DumbJ could not start")
 }

@@ -34,6 +34,7 @@ use crate::keys::modifiers_from_gpui;
 use crate::theme;
 
 mod annotate;
+mod benchmarks;
 mod blocks;
 mod changes;
 mod diagnostics;
@@ -204,15 +205,6 @@ struct PaintedLines {
     sticky_lines: Vec<usize>,
 }
 
-struct ScrollBenchmark {
-    last_frame: Option<Instant>,
-    frame_times: Vec<Duration>,
-    layout_times: Vec<Duration>,
-}
-
-const BENCHMARK_STEP: f64 = 1.37;
-const BENCHMARK_FRAMES: usize = 600;
-
 #[derive(Clone, Copy)]
 enum Drag {
     Selecting,
@@ -267,7 +259,7 @@ pub(crate) struct EditorView {
     drag: Option<Drag>,
     pending_offset: Option<ByteOffset>,
     pending_go_to: Option<(usize, Option<usize>)>,
-    benchmark: Option<ScrollBenchmark>,
+    benchmark: Option<benchmarks::Running>,
     gutter_icons: Vec<GutterIcon>,
     line_action: LineAction,
     index: Option<Arc<Index>>,
@@ -500,58 +492,6 @@ impl EditorView {
             load_cancel: Arc::default(),
             load: Task::ready(()),
         }
-    }
-
-    pub(crate) fn start_scroll_benchmark(&mut self) {
-        self.benchmark = Some(ScrollBenchmark {
-            last_frame: None,
-            frame_times: Vec::new(),
-            layout_times: Vec::new(),
-        });
-    }
-
-    fn step_scroll_benchmark(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(benchmark) = self.benchmark.as_mut() else {
-            return;
-        };
-        let now = Instant::now();
-        if let Some(last) = benchmark.last_frame.replace(now) {
-            benchmark.frame_times.push(now - last);
-        }
-        if benchmark.frame_times.len() < BENCHMARK_FRAMES {
-            self.scroll_top += BENCHMARK_STEP;
-            window.request_animation_frame();
-            return;
-        }
-        let mut times = std::mem::take(&mut benchmark.frame_times);
-        let mut layouts = std::mem::take(&mut benchmark.layout_times);
-        times.sort_unstable();
-        layouts.sort_unstable();
-        let at = |sorted: &[Duration], p: usize| {
-            sorted
-                .get(sorted.len() * p / 100)
-                .copied()
-                .unwrap_or_default()
-        };
-        let percentile = |p: usize| at(&times, p);
-        let total: Duration = times.iter().sum();
-        #[expect(clippy::cast_precision_loss, reason = "a few hundred frames")]
-        let fps = times.len() as f64 / total.as_secs_f64();
-        tracing::info!(
-            frames = times.len(),
-            lines = self.model.buffer().line_count(),
-            fps = format!("{fps:.1}"),
-            p50 = ?percentile(50),
-            p95 = ?percentile(95),
-            p99 = ?percentile(99),
-            max = ?times.last().copied().unwrap_or_default(),
-            layout_p50 = ?at(&layouts, 50),
-            layout_p99 = ?at(&layouts, 99),
-            layout_max = ?layouts.last().copied().unwrap_or_default(),
-            "scroll benchmark"
-        );
-        self.benchmark = None;
-        cx.quit();
     }
 
     pub(crate) fn focus_handle(&self) -> &FocusHandle {
@@ -1346,7 +1286,7 @@ impl EditorView {
         let text_left = bounds.left() + gutter_width + TEXT_PADDING_LEFT;
 
         let layout_started = Instant::now();
-        self.step_scroll_benchmark(window, cx);
+        self.step_benchmark(window, cx);
         let visible_lines = f64::from(bounds.size.height / LINE_HEIGHT);
         let caret_point = self.model.caret_point();
         let block_rows = self.block_rows();
@@ -1841,9 +1781,7 @@ impl EditorView {
             })
             .collect();
 
-        if let Some(benchmark) = self.benchmark.as_mut() {
-            benchmark.layout_times.push(layout_started.elapsed());
-        }
+        self.record_layout_time(layout_started.elapsed());
         let lines = Arc::new(lines);
         #[expect(
             clippy::cast_possible_truncation,

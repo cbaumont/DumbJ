@@ -272,14 +272,14 @@ pub(crate) struct Workspace {
 pub(crate) struct OpenOptions {
     pub(crate) folder: Option<PathBuf>,
     pub(crate) files: Vec<PathBuf>,
-    pub(crate) scroll_benchmark: bool,
+    pub(crate) benchmark: Option<crate::Benchmark>,
 }
 
 pub(crate) fn open_window(cx: &mut App, open: OpenOptions) {
     let OpenOptions {
         folder,
         files,
-        scroll_benchmark,
+        benchmark,
     } = open;
     let bounds = Bounds::centered(None, size(px(1400.), px(900.)), cx);
     let options = WindowOptions {
@@ -332,8 +332,8 @@ pub(crate) fn open_window(cx: &mut App, open: OpenOptions) {
             for file in files {
                 workspace.open_file(file, window, cx);
             }
-            if let Some(editor) = workspace.active_editor().filter(|_| scroll_benchmark) {
-                editor.update(cx, |editor, _| editor.start_scroll_benchmark());
+            if let (Some(editor), Some(benchmark)) = (workspace.active_editor(), benchmark) {
+                editor.update(cx, |editor, _| editor.start_benchmark(benchmark));
             }
             workspace.update_title(window);
             workspace
