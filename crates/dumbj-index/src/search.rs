@@ -1,5 +1,5 @@
-use crate::fuzzy::fuzzy_match;
-use crate::index::{FileId, Index, SymbolId};
+use crate::fuzzy::{FuzzyMatcher, fuzzy_match};
+use crate::index::{FileId, Index, IndexedFile, SymbolId};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum SearchScope {
@@ -41,21 +41,56 @@ pub fn search(
     query: &str,
     scope: SearchScope,
     limit: usize,
-    cancelled: impl Fn() -> bool,
+    cancelled: impl Fn() -> bool + Sync,
 ) -> Option<Vec<SearchHit>> {
     if query.trim().is_empty() {
         return Some(Vec::new());
     }
-    let mut hits: Vec<(SearchHit, &str)> = Vec::new();
+    let files: Vec<(FileId, &IndexedFile)> = index.files().collect();
+    let threads = std::thread::available_parallelism().map_or(1, |n| n.get().min(MAX_THREADS));
+    let part = files.len().div_ceil(threads).max(PART_MIN_FILES);
+    let parts: Vec<Option<Vec<Hit<'_>>>> = std::thread::scope(|threads| {
+        let running: Vec<_> = files
+            .chunks(part)
+            .map(|files| threads.spawn(|| search_files(files, query, scope, limit, &cancelled)))
+            .collect();
+        running
+            .into_iter()
+            .map(|thread| thread.join().ok().flatten())
+            .collect()
+    });
+    let mut hits = Vec::new();
+    for part in parts {
+        hits.extend(part?);
+    }
+    Some(best(hits, limit).into_iter().map(|(hit, _)| hit).collect())
+}
+
+type Hit<'a> = (SearchHit, &'a str);
+
+/// Searches are split by files over a few threads, and each part keeps only its best
+/// `limit` hits, of which the best overall are a subset.
+const MAX_THREADS: usize = 8;
+const PART_MIN_FILES: usize = 4096;
+
+fn search_files<'a>(
+    files: &[(FileId, &'a IndexedFile)],
+    query: &str,
+    scope: SearchScope,
+    limit: usize,
+    cancelled: &(impl Fn() -> bool + Sync),
+) -> Option<Vec<Hit<'a>>> {
+    let mut matcher = FuzzyMatcher::new(query);
+    let mut hits: Vec<Hit<'a>> = Vec::new();
     let mut seen = 0_usize;
     let mut poll = || {
         seen += 1;
         seen.is_multiple_of(CANCEL_INTERVAL) && cancelled()
     };
-    if matches!(scope, SearchScope::All | SearchScope::Files) {
-        // A query with a slash is matched against the whole relative path.
-        let by_path = query.contains('/');
-        for (id, file) in index.files() {
+    // A query with a slash is matched against the whole relative path.
+    let by_path = query.contains('/');
+    for &(id, file) in files {
+        if matches!(scope, SearchScope::All | SearchScope::Files) {
             if poll() {
                 return None;
             }
@@ -64,7 +99,7 @@ pub fn search(
             } else {
                 file_name(&file.relative)
             };
-            if let Some(found) = fuzzy_match(query, name) {
+            if let Some(found) = matcher.matches(name) {
                 let hit = SearchHit {
                     target: HitTarget::File(id),
                     score: found.score + FILE_BOOST,
@@ -73,9 +108,10 @@ pub fn search(
                 hits.push((hit, name));
             }
         }
-    }
-    if scope != SearchScope::Files {
-        for (id, symbol) in index.symbols() {
+        if scope == SearchScope::Files {
+            continue;
+        }
+        for (position, symbol) in file.facts.symbols.iter().enumerate() {
             if poll() {
                 return None;
             }
@@ -86,31 +122,49 @@ pub fn search(
             if scope == SearchScope::Classes && !is_type {
                 continue;
             }
-            if let Some(found) = fuzzy_match(query, &symbol.name) {
+            let Ok(index) = u32::try_from(position) else {
+                continue;
+            };
+            if let Some(found) = matcher.matches(&symbol.name) {
                 let boost = if is_type { CLASS_BOOST } else { 0 };
                 let hit = SearchHit {
-                    target: HitTarget::Symbol(id),
+                    target: HitTarget::Symbol(SymbolId { file: id, index }),
                     score: found.score + boost,
                     positions: found.positions,
                 };
                 hits.push((hit, symbol.name.as_str()));
             }
         }
+        if hits.len() > limit.saturating_mul(4).max(1024) {
+            hits = best(hits, limit);
+        }
     }
-    hits.sort_by(|(a, a_name), (b, b_name)| {
-        b.score
-            .cmp(&a.score)
-            .then_with(|| a_name.cmp(b_name))
-            .then_with(|| {
-                let key = |target: &HitTarget| match target {
-                    HitTarget::File(id) => (*id, 0),
-                    HitTarget::Symbol(id) => (id.file, id.index + 1),
-                };
-                key(&a.target).cmp(&key(&b.target))
-            })
-    });
+    Some(best(hits, limit))
+}
+
+/// Better score first, then by name, then files before their own symbols in source
+/// order. No two hits compare equal, so the order does not depend on how they were found.
+fn order(a: &Hit<'_>, b: &Hit<'_>) -> std::cmp::Ordering {
+    let ((a, a_name), (b, b_name)) = (a, b);
+    b.score
+        .cmp(&a.score)
+        .then_with(|| a_name.cmp(b_name))
+        .then_with(|| {
+            let key = |target: &HitTarget| match target {
+                HitTarget::File(id) => (*id, 0),
+                HitTarget::Symbol(id) => (id.file, id.index + 1),
+            };
+            key(&a.target).cmp(&key(&b.target))
+        })
+}
+
+fn best(mut hits: Vec<Hit<'_>>, limit: usize) -> Vec<Hit<'_>> {
+    if hits.len() > limit && limit > 0 {
+        hits.select_nth_unstable_by(limit - 1, order);
+    }
     hits.truncate(limit);
-    Some(hits.into_iter().map(|(hit, _)| hit).collect())
+    hits.sort_unstable_by(order);
+    hits
 }
 
 /// The declarations of one file for the File Structure popup: in source order when `query`

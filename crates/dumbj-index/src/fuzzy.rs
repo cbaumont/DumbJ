@@ -33,6 +33,9 @@ fn is_word_start(chars: &[char], index: usize) -> bool {
 }
 
 fn same_letter(a: char, b: char) -> bool {
+    if a.is_ascii() && b.is_ascii() {
+        return a.eq_ignore_ascii_case(&b);
+    }
     a == b || a.to_lowercase().eq(b.to_lowercase())
 }
 
@@ -53,104 +56,141 @@ fn is_subsequence(pattern: &[char], chars: impl Iterator<Item = char>) -> bool {
 /// An empty pattern matches everything with score 0.
 #[must_use]
 pub fn fuzzy_match(pattern: &str, candidate: &str) -> Option<FuzzyMatch> {
-    let pattern: Vec<char> = pattern.chars().filter(|c| !c.is_whitespace()).collect();
-    if pattern.is_empty() {
-        return Some(FuzzyMatch {
-            score: 0,
-            positions: Vec::new(),
-        });
-    }
-    if !is_subsequence(&pattern, candidate.chars()) {
-        return None;
-    }
-    let chars: Vec<char> = candidate.chars().collect();
+    FuzzyMatcher::new(pattern).matches(candidate)
+}
 
-    // best[p][c]: the best score of matching pattern[..=p] with pattern[p] on chars[c].
-    let (rows, columns) = (pattern.len(), chars.len());
-    let mut best = vec![NONE; rows * columns];
-    let mut from = vec![usize::MAX; rows * columns];
-    let cell = |p: usize, c: usize| p * columns + c;
-    for (p, pattern_char) in pattern.iter().enumerate() {
-        let mut running: Option<(i32, usize)> = None;
-        for (c, candidate_char) in chars.iter().enumerate() {
-            if p > 0 && c > 0 {
-                let previous = best.get(cell(p - 1, c - 1)).copied().unwrap_or(NONE);
-                running = match running {
-                    Some((score, at)) if score - GAP_PENALTY >= previous => {
-                        Some((score - GAP_PENALTY, at))
-                    }
-                    _ if previous > NONE => Some((previous, c - 1)),
-                    other => other.map(|(score, at)| (score - GAP_PENALTY, at)),
-                };
-            }
-            if !same_letter(*pattern_char, *candidate_char) {
-                continue;
-            }
-            let word_start = is_word_start(&chars, c);
-            if pattern_char.is_uppercase() && !word_start && !candidate_char.is_uppercase() {
-                continue;
-            }
-            let mut score = MATCH_SCORE;
-            if c == 0 {
-                score += START_BONUS;
-            } else if word_start {
-                score += WORD_START_BONUS;
-            }
-            if pattern_char == candidate_char {
-                score += CASE_BONUS;
-            }
-            let (total, origin) = if p == 0 {
-                (
-                    score - i32::try_from(c.min(8)).unwrap_or(8) * GAP_PENALTY / 2,
-                    usize::MAX,
-                )
-            } else {
-                let Some((previous, at)) = running else {
-                    continue;
-                };
-                let consecutive = if at + 1 == c {
-                    CONSECUTIVE_BONUS
-                } else {
-                    -BREAK_PENALTY
-                };
-                (previous + score + consecutive, at)
-            };
-            if let (Some(slot), Some(origin_slot)) =
-                (best.get_mut(cell(p, c)), from.get_mut(cell(p, c)))
-            {
-                *slot = total;
-                *origin_slot = origin;
-            }
-        }
+fn byte_offsets(candidate: &str, matched: Vec<usize>) -> Vec<usize> {
+    if candidate.is_ascii() {
+        return matched;
     }
-
-    let last = rows - 1;
-    let (mut column, mut score) = (0..columns)
-        .filter_map(|c| best.get(cell(last, c)).map(|score| (c, *score)))
-        .filter(|(_, score)| *score > NONE)
-        .max_by_key(|(c, score)| (*score, std::cmp::Reverse(*c)))?;
-    let mut matched = Vec::with_capacity(rows);
-    for p in (0..rows).rev() {
-        matched.push(column);
-        column = from.get(cell(p, column)).copied().unwrap_or(usize::MAX);
-    }
-    matched.reverse();
-
-    let is_prefix = matched.iter().enumerate().all(|(index, at)| index == *at);
-    if is_prefix {
-        score += PREFIX_BONUS;
-        if rows == columns {
-            score += EXACT_BONUS;
-        }
-    }
-    // Among equal matches, shorter candidates are closer to what was typed.
-    score -= i32::try_from(columns.min(200)).unwrap_or(200) / 8;
     let offsets: Vec<usize> = candidate.char_indices().map(|(offset, _)| offset).collect();
-    let positions = matched
+    matched
         .into_iter()
         .filter_map(|at| offsets.get(at).copied())
-        .collect();
-    Some(FuzzyMatch { score, positions })
+        .collect()
+}
+
+/// [`fuzzy_match`] for one pattern against many candidates, reusing its work space.
+#[derive(Debug, Clone)]
+pub struct FuzzyMatcher {
+    pattern: Vec<char>,
+    chars: Vec<char>,
+    best: Vec<i32>,
+    from: Vec<usize>,
+}
+
+impl FuzzyMatcher {
+    #[must_use]
+    pub fn new(pattern: &str) -> Self {
+        Self {
+            pattern: pattern.chars().filter(|c| !c.is_whitespace()).collect(),
+            chars: Vec::new(),
+            best: Vec::new(),
+            from: Vec::new(),
+        }
+    }
+
+    pub fn matches(&mut self, candidate: &str) -> Option<FuzzyMatch> {
+        let pattern = &self.pattern;
+        if pattern.is_empty() {
+            return Some(FuzzyMatch {
+                score: 0,
+                positions: Vec::new(),
+            });
+        }
+        if !is_subsequence(pattern, candidate.chars()) {
+            return None;
+        }
+        let chars = &mut self.chars;
+        chars.clear();
+        chars.extend(candidate.chars());
+
+        // best[p][c]: the best score of matching pattern[..=p] with pattern[p] on chars[c].
+        let (rows, columns) = (pattern.len(), chars.len());
+        let (best, from) = (&mut self.best, &mut self.from);
+        best.clear();
+        best.resize(rows * columns, NONE);
+        from.clear();
+        from.resize(rows * columns, usize::MAX);
+        let cell = |p: usize, c: usize| p * columns + c;
+        for (p, pattern_char) in pattern.iter().enumerate() {
+            let mut running: Option<(i32, usize)> = None;
+            for (c, candidate_char) in chars.iter().enumerate() {
+                if p > 0 && c > 0 {
+                    let previous = best.get(cell(p - 1, c - 1)).copied().unwrap_or(NONE);
+                    running = match running {
+                        Some((score, at)) if score - GAP_PENALTY >= previous => {
+                            Some((score - GAP_PENALTY, at))
+                        }
+                        _ if previous > NONE => Some((previous, c - 1)),
+                        other => other.map(|(score, at)| (score - GAP_PENALTY, at)),
+                    };
+                }
+                if !same_letter(*pattern_char, *candidate_char) {
+                    continue;
+                }
+                let word_start = is_word_start(chars, c);
+                if pattern_char.is_uppercase() && !word_start && !candidate_char.is_uppercase() {
+                    continue;
+                }
+                let mut score = MATCH_SCORE;
+                if c == 0 {
+                    score += START_BONUS;
+                } else if word_start {
+                    score += WORD_START_BONUS;
+                }
+                if pattern_char == candidate_char {
+                    score += CASE_BONUS;
+                }
+                let (total, origin) = if p == 0 {
+                    (
+                        score - i32::try_from(c.min(8)).unwrap_or(8) * GAP_PENALTY / 2,
+                        usize::MAX,
+                    )
+                } else {
+                    let Some((previous, at)) = running else {
+                        continue;
+                    };
+                    let consecutive = if at + 1 == c {
+                        CONSECUTIVE_BONUS
+                    } else {
+                        -BREAK_PENALTY
+                    };
+                    (previous + score + consecutive, at)
+                };
+                if let (Some(slot), Some(origin_slot)) =
+                    (best.get_mut(cell(p, c)), from.get_mut(cell(p, c)))
+                {
+                    *slot = total;
+                    *origin_slot = origin;
+                }
+            }
+        }
+
+        let last = rows - 1;
+        let (mut column, mut score) = (0..columns)
+            .filter_map(|c| best.get(cell(last, c)).map(|score| (c, *score)))
+            .filter(|(_, score)| *score > NONE)
+            .max_by_key(|(c, score)| (*score, std::cmp::Reverse(*c)))?;
+        let mut matched = Vec::with_capacity(rows);
+        for p in (0..rows).rev() {
+            matched.push(column);
+            column = from.get(cell(p, column)).copied().unwrap_or(usize::MAX);
+        }
+        matched.reverse();
+
+        let is_prefix = matched.iter().enumerate().all(|(index, at)| index == *at);
+        if is_prefix {
+            score += PREFIX_BONUS;
+            if rows == columns {
+                score += EXACT_BONUS;
+            }
+        }
+        // Among equal matches, shorter candidates are closer to what was typed.
+        score -= i32::try_from(columns.min(200)).unwrap_or(200) / 8;
+        let positions = byte_offsets(candidate, matched);
+        Some(FuzzyMatch { score, positions })
+    }
 }
 
 #[cfg(test)]

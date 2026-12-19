@@ -13,7 +13,7 @@ mod search;
 mod store;
 mod usages;
 
-pub use fuzzy::{FuzzyMatch, fuzzy_match};
+pub use fuzzy::{FuzzyMatch, FuzzyMatcher, fuzzy_match};
 pub use hierarchy::{
     Caller, GutterMark, callers, direct_subtypes, direct_supertypes, gutter_marks, implementations,
     overriders, super_members, superclass, warm_hierarchy,
