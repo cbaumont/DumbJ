@@ -37,6 +37,11 @@ pub struct RunOptions {
 pub enum Benchmark {
     /// Scrolls through the file and reports frame times.
     Scroll,
+    /// Reports the time from `started` until the file is first painted.
+    Startup { started: std::time::Instant },
+    /// Types into the middle of the file and reports the time from each key until the
+    /// editor has painted it.
+    Typing,
 }
 
 /// The project to reopen when DumbJ starts with no path.

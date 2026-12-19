@@ -2001,6 +2001,8 @@ impl Element for EditorElement {
             }
         });
 
+        self.editor
+            .update(cx, |editor, cx| editor.painted(window, cx));
         let focus = self.editor.read(cx).focus.clone();
         window.handle_input(
             &focus,

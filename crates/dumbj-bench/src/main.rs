@@ -270,12 +270,23 @@ fn report(rows: &[Row]) -> String {
 
 fn run() -> Result<ExitCode, BenchError> {
     let mut args = std::env::args_os().skip(1);
-    if args.next().is_some_and(|arg| arg == "memory") {
-        let root = args
-            .next()
-            .map(PathBuf::from)
-            .ok_or(BenchError::Cancelled)?;
-        return index_and_report_memory(root);
+    match args.next() {
+        Some(arg) if arg == "memory" => {
+            let root = args
+                .next()
+                .map(PathBuf::from)
+                .ok_or(BenchError::Cancelled)?;
+            return index_and_report_memory(root);
+        }
+        Some(arg) if arg == "java-file" => {
+            let path = args
+                .next()
+                .map(PathBuf::from)
+                .ok_or(BenchError::Cancelled)?;
+            std::fs::write(path, corpus::java_file_of_lines(10_000, 1))?;
+            return Ok(ExitCode::SUCCESS);
+        }
+        _ => {}
     }
     let mut rows = vec![open_file()?];
     rows.extend(typing()?);

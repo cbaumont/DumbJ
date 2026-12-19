@@ -2,8 +2,10 @@
 //! tabs; with only files, the first file's folder becomes the project; with no path, the
 //! last project is reopened.
 //! Set `DUMBJ_LOG` to a `tracing` filter (for example `debug` or `dumbj_ui=trace`) for
-//! more log output on stderr. `DUMBJ_SCROLL_BENCHMARK=1` scrolls through the opened file,
-//! logs frame-time statistics and exits.
+//! more log output on stderr. Benchmarks run on the first file opened, log their result
+//! and exit: `DUMBJ_SCROLL_BENCHMARK=1` scrolls through it, `DUMBJ_STARTUP_BENCHMARK=1`
+//! times the start until it is painted, and `DUMBJ_TYPING_BENCHMARK=1` types into it, so
+//! use a copy (`scripts/benchmark-app.sh` does).
 
 use std::path::PathBuf;
 
@@ -20,13 +22,21 @@ fn init_logging() {
 }
 
 fn main() -> anyhow::Result<()> {
+    let started = std::time::Instant::now();
     init_logging();
     let paths: Vec<PathBuf> = std::env::args_os().skip(1).map(PathBuf::from).collect();
     for path in &paths {
         anyhow::ensure!(path.exists(), "{} does not exist", path.display());
     }
-    let benchmark = std::env::var_os("DUMBJ_SCROLL_BENCHMARK")
-        .is_some()
-        .then_some(dumbj_ui::Benchmark::Scroll);
+    let wanted = |name: &str| std::env::var_os(name).is_some();
+    let benchmark = if wanted("DUMBJ_SCROLL_BENCHMARK") {
+        Some(dumbj_ui::Benchmark::Scroll)
+    } else if wanted("DUMBJ_STARTUP_BENCHMARK") {
+        Some(dumbj_ui::Benchmark::Startup { started })
+    } else if wanted("DUMBJ_TYPING_BENCHMARK") {
+        Some(dumbj_ui::Benchmark::Typing)
+    } else {
+        None
+    };
     dumbj_ui::run(dumbj_ui::RunOptions { paths, benchmark }).context("DumbJ could not start")
 }
