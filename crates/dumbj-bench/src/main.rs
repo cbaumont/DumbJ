@@ -10,6 +10,10 @@ use dumbj_bench::corpus;
 use dumbj_bench::scenarios::{self, Reindex, Typing};
 use dumbj_index::ProjectIndexer;
 
+/// About a million lines.
+const PROJECT_FILES: usize = 5000;
+const PROJECT_FILE_LINES: usize = 200;
+
 const QUERIES: [&str; 8] = [
     "OrderService",
     "ordsvc",
@@ -278,6 +282,14 @@ fn run() -> Result<ExitCode, BenchError> {
                 .ok_or(BenchError::Cancelled)?;
             return index_and_report_memory(root);
         }
+        Some(arg) if arg == "java-project" => {
+            let root = args
+                .next()
+                .map(PathBuf::from)
+                .ok_or(BenchError::Cancelled)?;
+            corpus::write_java_project(&root, PROJECT_FILES, PROJECT_FILE_LINES)?;
+            return Ok(ExitCode::SUCCESS);
+        }
         Some(arg) if arg == "java-file" => {
             let path = args
                 .next()
@@ -291,7 +303,7 @@ fn run() -> Result<ExitCode, BenchError> {
     let mut rows = vec![open_file()?];
     rows.extend(typing()?);
     rows.extend(search_everywhere()?);
-    let project = corpus::java_project(5000, 200)?;
+    let project = corpus::java_project(PROJECT_FILES, PROJECT_FILE_LINES)?;
     rows.push(memory(project.root())?);
     rows.extend(reindex(project)?);
     let table = report(&rows);

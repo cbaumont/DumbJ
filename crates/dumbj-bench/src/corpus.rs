@@ -175,14 +175,27 @@ impl Project {
 /// each into a new temporary directory.
 pub fn java_project(files: usize, lines_per_file: usize) -> Result<Project, BenchError> {
     let dir = tempfile::Builder::new().prefix("dumbj-bench-").tempdir()?;
+    let (paths, lines) = write_java_project(dir.path(), files, lines_per_file)?;
+    Ok(Project {
+        dir,
+        files: paths,
+        lines,
+    })
+}
+
+/// Writes the project of [`java_project`] under `root`, returning its files and lines.
+pub fn write_java_project(
+    root: &Path,
+    files: usize,
+    lines_per_file: usize,
+) -> Result<(Vec<PathBuf>, usize), BenchError> {
     let mut names = Names::new(7);
     let mut paths = Vec::with_capacity(files);
     let mut lines = 0;
     for index in 0..files {
         let module = format!("module-{}", index % 12);
         let package = format!("com.example.{}.{}", names.lower(), names.lower());
-        let dir = dir
-            .path()
+        let dir = root
             .join(&module)
             .join("src/main/java")
             .join(package.replace('.', "/"));
@@ -199,9 +212,5 @@ pub fn java_project(files: usize, lines_per_file: usize) -> Result<Project, Benc
         std::fs::write(&path, text)?;
         paths.push(path);
     }
-    Ok(Project {
-        dir,
-        files: paths,
-        lines,
-    })
+    Ok((paths, lines))
 }

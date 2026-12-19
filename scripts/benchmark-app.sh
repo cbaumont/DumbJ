@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
 # Measures the app itself on the 10k-line Java file the budgets use.
 #
-# Usage: scripts/benchmark-app.sh startup|typing|scroll [RUNS]
+# Usage: scripts/benchmark-app.sh startup|typing|scroll|memory [RUNS]
 #   startup  time from main until the file is painted, the median of RUNS starts (default 10)
 #   typing   time from a key until the editor has painted it, 300 keys
 #   scroll   frame times while scrolling through the file
+#   memory   peak memory of the app with the budgets' 1M-line project open and indexed
 #
 # Runs in the current graphical session; set HEADLESS=1 to use a private headless sway
 # instead (frame pacing then differs from a real display). Uses target/release/dumbj and
@@ -12,7 +13,7 @@
 # State, config and the file live in a scratch directory, so nothing real is touched.
 set -euo pipefail
 
-kind=${1:?usage: scripts/benchmark-app.sh startup|typing|scroll [RUNS]}
+kind=${1:?usage: scripts/benchmark-app.sh startup|typing|scroll|memory [RUNS]}
 runs=${2:-10}
 root=$(cd "$(dirname "$0")/.." && pwd)
 work=$(mktemp -d)
@@ -56,5 +57,20 @@ case $kind in
         ;;
     typing) run DUMBJ_TYPING_BENCHMARK ;;
     scroll) run DUMBJ_SCROLL_BENCHMARK ;;
+    memory)
+        project="$work/large"
+        "$root/target/release/budgets" java-project "$project"
+        "$root/target/release/dumbj" "$project" >"$work/log" 2>&1 &
+        app=$!
+        for _ in $(seq 600); do
+            grep -q "project indexed" "$work/log" && break
+            sleep 0.5
+        done
+        # Let what follows indexing (file watching, gutter icons) settle.
+        sleep 5
+        grep "project indexed" "$work/log" | sed 's/\x1b\[[0-9;]*m//g'
+        grep -E '^Vm(HWM|RSS)' "/proc/$app/status"
+        kill "$app"
+        ;;
     *) echo "unknown benchmark: $kind" >&2; exit 2 ;;
 esac
