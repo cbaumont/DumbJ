@@ -1,0 +1,18 @@
+DumbJ is licensed under the GNU General Public License, version 3 or later (see
+LICENSE). It is built from the Rust crates below and bundles the assets listed after
+them.
+
+Rust crates
+===========
+{{#each licenses}}
+
+--------------------------------------------------------------------------------
+{{{name}}}
+
+Used by:
+{{#each used_by}}
+  {{crate.name}} {{crate.version}}
+{{/each}}
+
+{{{text}}}
+{{/each}}
