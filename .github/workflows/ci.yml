@@ -169,3 +169,45 @@ jobs:
         with:
           name: rpm
           path: target/rpm/RPMS/*/*.rpm
+
+  macos:
+    name: macos
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install the pinned Rust toolchain
+        run: rustup show
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: macos
+
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-nextest
+
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+
+      - name: Tests
+        run: cargo nextest run --workspace --locked
+
+      # Opens a file, waits for it to be painted and quits; fails if that takes two minutes.
+      - name: Start the app
+        run: |
+          cargo build --locked -p dumbj-app
+          DUMBJ_STARTUP_BENCHMARK=1 ./target/debug/dumbj crates/dumbj-app/src/main.rs >app.log 2>&1 &
+          app=$!
+          for _ in $(seq 120); do
+            kill -0 "$app" 2>/dev/null || break
+            sleep 1
+          done
+          if kill -0 "$app" 2>/dev/null; then
+            kill "$app"
+            cat app.log
+            exit 1
+          fi
+          wait "$app"
+          cat app.log
+          grep -q "startup benchmark" app.log
