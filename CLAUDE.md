@@ -4,7 +4,7 @@ A native, keyboard-first code reading and review editor with IntelliJ IDEA's nav
 
 - `docs/BRIEF.md`: scope, plan and a status per feature (§4). Edit in place; the reason for a change goes in the commit message.
 - `docs/ARCHITECTURE.md`: crate map, data flow, threading, and dated Decisions for design choices still in force. They win over BRIEF.
-- Generated, never edit by hand: `docs/KEYMAP.md` (with the §6.2 action status), `THIRD_PARTY_LICENSES`.
+- Generated, never edit by hand: `docs/KEYMAP.md` (with the §6.2 action status), `THIRD_PARTY_LICENSES`, and the icons in `assets/logo/` other than the two SVGs.
 
 ## Milestone
 M5c (BRIEF §9). At each milestone end: update BRIEF §4 and ARCHITECTURE, write the review package (summary, run instructions, test status, known gaps, screenshots), push, and continue with the next milestone without waiting for approval. Ask only for decisions that are expensive to reverse.
@@ -29,6 +29,7 @@ M5c (BRIEF §9). At each milestone end: update BRIEF §4 and ARCHITECTURE, write
 ## Commands
 Toolchain from rustup (`~/.cargo/bin` on `PATH`); linking needs `clang` and `mold`. Debug logs: `DUMBJ_LOG=debug`.
 - Regenerate KEYMAP.md: `DUMBJ_REGENERATE_KEYMAP=1 cargo nextest run -p dumbj-actions keymap_md_is_up_to_date`
+- App icons from `assets/logo/dumbj.svg` and `dumbj-macos.svg`: `scripts/build-icons.sh`
 - Highlight snapshots: `cargo insta test --accept -p dumbj-syntax`
 - GitHub checks: `cargo run -p dumbj-review --example pulls|threads -- <remote-url> [<number>]`
 - Scroll benchmark: `DUMBJ_SCROLL_BENCHMARK=1 cargo run --release -- <file>`
