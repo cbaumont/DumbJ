@@ -134,7 +134,13 @@ jobs:
     container: fedora:latest
     steps:
       - name: Install system dependencies
-        run: dnf install -y git gcc gcc-c++ clang mold curl rpm-build rpmlint desktop-file-utils libappstream-glib
+        run: >
+          dnf install -y
+          git gcc gcc-c++ clang cmake mold curl
+          wayland-devel libxkbcommon-devel libxkbcommon-x11-devel libxcb-devel
+          vulkan-loader-devel fontconfig-devel freetype-devel alsa-lib-devel
+          openssl-devel
+          rpm-build rpmlint desktop-file-utils libappstream-glib
 
       - uses: actions/checkout@v4
 
