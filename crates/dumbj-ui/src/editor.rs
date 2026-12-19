@@ -79,8 +79,8 @@ struct Loaded {
     stamp: Option<FileStamp>,
 }
 
-fn fold_regions(tree: &SyntaxTree, buffer: &Buffer) -> Vec<FoldRegion> {
-    tree.folds(buffer)
+fn fold_regions(tree: &SyntaxTree) -> Vec<FoldRegion> {
+    tree.folds()
         .into_iter()
         .map(|fold| FoldRegion {
             header: fold.header.get(),
@@ -146,9 +146,7 @@ fn load(
         }
         None => None,
     };
-    let folds = syntax
-        .as_ref()
-        .map_or_else(Vec::new, |tree| fold_regions(tree, &buffer));
+    let folds = syntax.as_ref().map_or_else(Vec::new, fold_regions);
     Ok(Loaded {
         format: editorconfig
             .iter()

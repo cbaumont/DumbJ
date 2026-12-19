@@ -177,5 +177,5 @@ fn a_reparse_after_edits_matches_a_fresh_parse() {
         reparsed.highlights(&buffer, all.clone()).unwrap(),
         fresh.highlights(&buffer, all).unwrap()
     );
-    assert_eq!(reparsed.folds(&buffer), fresh.folds(&buffer));
+    assert_eq!(reparsed.folds(), fresh.folds());
 }

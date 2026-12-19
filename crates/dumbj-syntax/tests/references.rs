@@ -555,7 +555,7 @@ fn fold_regions() {
         let buffer = Buffer::new(source);
         let tree = parse(language, &buffer, || false).unwrap().unwrap();
         let mut found: Vec<String> = tree
-            .folds(&buffer)
+            .folds()
             .into_iter()
             .map(|fold| {
                 format!(

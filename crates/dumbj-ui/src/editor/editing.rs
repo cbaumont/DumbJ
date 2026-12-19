@@ -263,7 +263,7 @@ impl EditorView {
                         dumbj_syntax::reparse(&tree, &buffer, || cancel.load(Ordering::Relaxed))
                             .ok()
                             .flatten()?;
-                    let folds = fold_regions(&tree, &buffer);
+                    let folds = fold_regions(&tree);
                     Some((tree, folds))
                 })
                 .await;

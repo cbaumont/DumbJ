@@ -8,8 +8,9 @@ mod reference;
 mod structure;
 
 use std::ops::ControlFlow;
+use std::sync::OnceLock;
 
-use dumbj_text::{Buffer, ByteOffset, Edit};
+use dumbj_text::{Buffer, ByteOffset, Edit, LineIndex};
 use thiserror::Error;
 use tree_sitter::{ParseOptions, Parser, Tree};
 
@@ -387,29 +388,65 @@ fn fold_kind(language: Language, kind: &str) -> Option<FoldKind> {
     }
 }
 
+/// What each node kind of `language` folds as, by kind id, with the import kinds as
+/// [`FoldKind::Imports`]. Comparing ids rather than kind names keeps the walk over every
+/// node of a large file fast.
+fn fold_kinds(language: Language) -> &'static [Option<FoldKind>] {
+    static KINDS: [OnceLock<Vec<Option<FoldKind>>>; Language::ALL.len()] =
+        [const { OnceLock::new() }; Language::ALL.len()];
+    KINDS[language as usize].get_or_init(|| {
+        let grammar = language.grammar();
+        (0..grammar.node_kind_count())
+            .map(|id| {
+                let kind = u16::try_from(id)
+                    .ok()
+                    .and_then(|id| grammar.node_kind_for_id(id))
+                    .unwrap_or_default();
+                if matches!(kind, "import_declaration" | "import_header") {
+                    Some(FoldKind::Imports)
+                } else {
+                    fold_kind(language, kind)
+                }
+            })
+            .collect()
+    })
+}
+
 impl SyntaxTree {
     #[must_use]
-    pub fn folds(&self, buffer: &Buffer) -> Vec<Fold> {
+    pub fn folds(&self) -> Vec<Fold> {
         let language = self.language();
-        let line = |byte: usize| buffer.point_at(ByteOffset(byte)).line;
+        let kinds = fold_kinds(language);
         let mut found = Vec::new();
-        let mut imports: Option<(dumbj_text::LineIndex, dumbj_text::LineIndex)> = None;
+        let mut imports: Option<(LineIndex, LineIndex)> = None;
         let mut cursor = self.tree().root_node().walk();
+        // Node::parent searches down from the root, which is slow in a long class body.
+        let mut parents = Vec::new();
         loop {
             let node = cursor.node();
-            let (start, end) = (
-                line(node.start_byte()),
-                line(node.end_byte().saturating_sub(1)),
-            );
-            if matches!(node.kind(), "import_declaration" | "import_header") {
+            let lines = || {
+                let (start, end) = (node.start_position(), node.end_position());
+                // The line of the node's last byte: one that ends with a line break ends
+                // on the line before.
+                let last = if end.column == 0 && node.end_byte() > node.start_byte() {
+                    end.row.saturating_sub(1)
+                } else {
+                    end.row
+                };
+                (LineIndex(start.row), LineIndex(last))
+            };
+            let fold = kinds.get(usize::from(node.kind_id())).copied().flatten();
+            if fold == Some(FoldKind::Imports) {
+                let (start, end) = lines();
                 imports = Some(imports.map_or((start, end), |(first, _)| (first, end)));
-            } else if let Some(kind) = fold_kind(language, node.kind())
+            } else if let Some(kind) = fold
+                && let (start, end) = lines()
                 && end > start
             {
-                let owner = node
-                    .parent()
-                    .filter(|parent| is_scope(language, parent.kind()))
-                    .map_or(start, |parent| line(parent.start_byte()));
+                let owner = parents
+                    .last()
+                    .filter(|parent: &&tree_sitter::Node<'_>| is_scope(language, parent.kind()))
+                    .map_or(start, |parent| LineIndex(parent.start_position().row));
                 found.push(Fold {
                     header: owner.min(start),
                     start,
@@ -418,9 +455,11 @@ impl SyntaxTree {
                 });
             }
             if cursor.goto_first_child() {
+                parents.push(node);
                 continue;
             }
             while !cursor.goto_next_sibling() {
+                parents.pop();
                 if !cursor.goto_parent() {
                     if let Some((start, end)) = imports.filter(|(start, end)| end > start) {
                         found.push(Fold {
